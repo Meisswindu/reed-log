@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v71</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v72</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -349,11 +349,12 @@ function profilePlot(r) {
 let v3 = { yaw: -0.7, pitch: 0.45, drag: false, lx: 0, ly: 0 };
 let v3Reed = null;
 function v3Mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
-function v3Color(d) {
-  const cane = [216,186,128], amber = [251,191,36], red = [239,68,68];
-  if (d <= 3) return cane;
-  if (d <= 6) return v3Mix(cane, amber, (d - 3) / 3);
-  return v3Mix(amber, red, Math.min((d - 6) / 6, 1));
+function v3Color(v) {
+  const green = [74,222,128], cane = [216,186,128], amber = [251,191,36], red = [239,68,68];
+  if (v <= 28) return green;
+  if (v <= 42) return v3Mix(green, cane, (v - 28) / 14);
+  if (v <= 55) return v3Mix(cane, amber, (v - 42) / 13);
+  return v3Mix(amber, red, Math.min((v - 55) / 25, 1));
 }
 function v3Shade(c, f) { return "rgb(" + c.map(v => Math.max(0, Math.min(255, Math.round(v * f)))).join(",") + ")"; }
 function draw3D() {
@@ -378,19 +379,20 @@ function draw3D() {
   const HW = i => 0.92 - (i / (n - 1)) * 0.3;
   const V = (s, i) => (s > 0 ? st[i].v1 : st[i].v2) / 22 + ap;
   const quads = [];
-  const push = (pts, f, col) => quads.push({ pts, f, col, z: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4 });
+  const push = (pts, f, col, edge) => quads.push({ pts, f, col, edge, z: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4 });
   for (let i = 0; i < n - 1; i++) {
     const d = (Math.abs(st[i].v1 - st[i].v2) + Math.abs(st[i + 1].v1 - st[i + 1].v2)) / 2;
-    const col = v3Color(d);
+    const edge = d >= 8 ? "#f87171" : (d >= 5 ? "#fbbf24" : null);
     for (const s of [1, -1]) {
-      push([proj(X(i), s * V(s, i), HW(i)), proj(X(i + 1), s * V(s, i + 1), HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), -HW(i + 1)), proj(X(i), s * V(s, i), -HW(i))], 1, col);
+      const col = v3Color(s > 0 ? (st[i].v1 + st[i + 1].v1) / 2 : (st[i].v2 + st[i + 1].v2) / 2);
+      push([proj(X(i), s * V(s, i), HW(i)), proj(X(i + 1), s * V(s, i + 1), HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), -HW(i + 1)), proj(X(i), s * V(s, i), -HW(i))], 1, col, edge);
       push([proj(X(i), s * ap, HW(i)), proj(X(i + 1), s * ap, HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), HW(i + 1)), proj(X(i), s * V(s, i), HW(i))], 0.62, col);
       push([proj(X(i), s * ap, -HW(i)), proj(X(i + 1), s * ap, -HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), -HW(i + 1)), proj(X(i), s * V(s, i), -HW(i))], 0.62, col);
     }
   }
   for (const cap of [0, n - 1]) {
-    const col = v3Color(Math.abs(st[cap].v1 - st[cap].v2));
     for (const s of [1, -1]) {
+      const col = v3Color(s > 0 ? st[cap].v1 : st[cap].v2);
       push([proj(X(cap), s * ap, HW(cap)), proj(X(cap), s * ap, -HW(cap)), proj(X(cap), s * V(s, cap), -HW(cap)), proj(X(cap), s * V(s, cap), HW(cap))], 0.5, col);
     }
   }
@@ -402,7 +404,8 @@ function draw3D() {
     ctx.closePath();
     ctx.fillStyle = v3Shade(q.col, q.f);
     ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.lineWidth = 0.5; ctx.stroke();
+    if (q.edge) { ctx.strokeStyle = q.edge; ctx.lineWidth = 1.6; } else { ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.lineWidth = 0.5; }
+    ctx.stroke();
   }
   ctx.font = "600 8px system-ui, sans-serif"; ctx.fillStyle = "#8a8b92"; ctx.textAlign = "center";
   st.forEach((s, i) => { const [lx, ly2] = proj(X(i), 0, HW(i) + 0.5); ctx.fillText(s.p === "L" ? "spals" : String(s.p), lx, ly2 + 3); });
@@ -425,7 +428,7 @@ function blade3D(r) {
       <span class="chip" style="font-size:11px;padding:2px 10px" onclick="v3Set(0,0.12)">📐 Priekša</span>
     </div>
     <canvas id="v3c" width="300" height="260" style="width:100%;max-width:420px;height:auto;display:block;background:radial-gradient(220px 140px at 50% 40%, #14161c 0%, #101114 70%);border:1px solid #2a2c33;border-radius:12px;margin-top:8px;touch-action:none;cursor:grab" onpointerdown="v3Down(event)" onpointermove="v3Move(event)" onpointerup="v3Up()" onpointerleave="v3Up()"></canvas>
-    <div style="font-size:10px;color:#a1a1aa;margin-top:4px">Velc, lai grozītu · krāsa = 1. pret 2. puses starpība: 🟤 vienādi · 🟡 3–5 · 🔴 ≥5 — jo sarkanāka, jo lielāka asimetrija</div>
+    <div style="font-size:10px;color:#a1a1aa;margin-top:4px">Velc, lai grozītu · krāsa = biezums: 🟢 plāns (tips) → 🟤 vidējs → 🔴 biezs (spals) · kontūra: 🟡 asimetrija 5–8 · 🔴 asimetrija ≥8</div>
   </div>`;
 }
 const FIELD_LABELS = { wire_1: "1. drāts", wire_2: "2. drāts", wire_3: "3. drāts", status: "statuss", reitings_tagad: "reitings", reitings_sākumā: "reitings sākumā", metode: "metode", diegs: "diegs", tip_profiler_setting: "TP iestatījums", maker: "izgatavotājs", tube_length: "caurulītes garums", blade_length: "plāksnes garums" };

@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v77</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v78</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -372,7 +372,7 @@ function draw3D() {
     const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
     const y1 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
     const k = 13 / (13 + z2);
-    return [150 + x1 * k * 22, 135 - y1 * k * 22, z2];
+    return [150 + x1 * k * 20, 135 - y1 * k * 20, z2];
   };
   const n = st.length, ap = 0.55;
   const shp = String(r.shape || "").trim().toLowerCase();
@@ -383,12 +383,14 @@ function draw3D() {
   };
   const prof = SHAPER_W[shp] || SHAPER_W["1a"];
   let BLADE = parseFloat(r.blade_length);
-  if (!(BLADE > 15) || BLADE > 60) BLADE = (shp === "9" ? 39.9 : 30);
+  if (!(BLADE > 15) || BLADE > 60) BLADE = 28;
+  const TL = Math.max(15, Math.min(45, parseFloat(r.tube_length) || 27));
   const distOf = i => { const p = st[i].p; return p === "T" ? 0 : (p === "L" ? BLADE : Math.min(Number(p) || 0, BLADE)); };
   const widthAt = d => { const P = prof; if (d <= P[0][0]) return P[0][1]; for (let j = 1; j < P.length; j++) if (d <= P[j][0]) { const x0 = P[j-1][0], y0 = P[j-1][1], x1 = P[j][0], y1 = P[j][1]; return y0 + (y1 - y0) * (d - x0) / ((x1 - x0) || 1); } return P[P.length - 1][1]; };
   const ks = 9.2 / BLADE;
   const U = BLADE / 9.2;
-  const X = i => (distOf(i) - BLADE / 2 - 1.0) * ks;
+  const tu = TL / U;
+  const X = i => (distOf(i) - BLADE / 2 - tu / 2) * ks;
   const HW = i => widthAt(distOf(i)) / U;
   let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, st[i].v1, st[i].v2) / 100 / U * 8; const gy = -mx - 0.3;
   ctx.beginPath();
@@ -432,7 +434,7 @@ function draw3D() {
       }
     }
   }
-  const xT0 = X(n - 1), xT1 = xT0 + 4.0;
+  const xT0 = X(n - 1), xT1 = xT0 + tu;
   const tw = HW(n - 1) * 0.9, thh = tw * 0.72, NS = 8, tubeCol = [96, 76, 58];
   const vert = k => { const a = k / NS * 2 * Math.PI; return [Math.cos(a) * thh, Math.sin(a) * tw]; };
   for (let k = 0; k < NS; k++) {
@@ -440,7 +442,7 @@ function draw3D() {
     push([proj(xT0, y0, z0), proj(xT1, y0, z0), proj(xT1, y1, z1), proj(xT0, y1, z1)], 0.75, tubeCol);
     push([proj(xT1, y0, z0), proj(xT1, y1, z1), proj(xT1, y1, z1), proj(xT1, y0, z0)], 0.42, tubeCol);
   }
-  for (const wx of [xT0 + 0.35, xT0 + 2.4, xT1 - 0.75]) {
+  for (const wx of [xT0 + 1 / U, xT0 + 9.5 / U, xT1 - 3.2 / U]) {
     for (let k = 0; k < NS; k++) {
       const [y0, z0] = vert(k), [y1, z1] = vert(k + 1);
       push([proj(wx - 0.13, y0 * 1.07, z0 * 1.07), proj(wx + 0.13, y0 * 1.07, z0 * 1.07), proj(wx + 0.13, y1 * 1.07, z1 * 1.07), proj(wx - 0.13, y1 * 1.07, z1 * 1.07)], 1, [198, 124, 56]);

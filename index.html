@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v73</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v74</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -339,9 +339,9 @@ function profilePlot(r) {
       ${all.map((row, i) => `<circle cx="${xs[i]}" cy="${y(Number(row.left) || 0)}" r="2.5" fill="#60a5fa"/>`).join("")}
       ${all.map((row, i) => row.right !== "" ? `<circle cx="${xs[i]}" cy="${y(Number(row.right))}" r="2.5" fill="#fb923c"/>` : "").join("")}
     </svg>
-    ${(() => { const flags = pts.map((p, i) => { const row = all[i]; const l = Number(row.left), rr = Number(row.right); if (row.left === "" || row.right === "" || row.left === undefined || row.right === undefined || isNaN(l) || isNaN(rr)) return null; const d = Math.abs(l - rr); return d >= 5 ? { p: pts[i], d, side: l > rr ? "1." : "2." } : null; }).filter(Boolean); if (!flags.length) return ""; const red = flags.some(f => f.d >= 8); const worst = flags.slice().sort((a, b) => b.d - a.d).slice(0, 3); const lbl = f => f.p === "T" ? "tips" : (f.p === "L" ? "L (spals)" : f.p + "mm"); return `<div style="margin-top:4px;font-size:11px"><b style="color:${red ? "#f87171" : "#fbbf24"}">⚠️ Asimetrija${red ? " — nopietna!" : ":"}</b> ${worst.map(f => `${lbl(f)} (${f.d}) — ${f.side} puse smagāka`).join(" · ")}${flags.length > 3 ? " u.c." : ""}</div>`; })()}
+    ${(() => { const flags = pts.map((p, i) => { const row = all[i]; const l = Number(row.left), rr = Number(row.right); if (row.left === "" || row.right === "" || row.left === undefined || row.right === undefined || isNaN(l) || isNaN(rr)) return null; const d = Math.abs(l - rr); return d >= 5 ? { p: pts[i], d, side: l > rr ? "1." : "2." } : null; }).filter(Boolean); if (!flags.length) return ""; const red = flags.some(f => f.d >= 8); const worst = flags.slice().sort((a, b) => b.d - a.d).slice(0, 3); const lbl = f => f.p === "T" ? "tips" : (f.p === "L" ? "L (tube)" : f.p + "mm"); return `<div style="margin-top:4px;font-size:11px"><b style="color:${red ? "#f87171" : "#fbbf24"}">⚠️ Asimetrija${red ? " — nopietna!" : ":"}</b> ${worst.map(f => `${lbl(f)} (${f.d}) — ${f.side} puse smagāka`).join(" · ")}${flags.length > 3 ? " u.c." : ""}</div>`; })()}
     <div style="font-size:10px;color:#78716c;margin-top:4px">
-      <span style="color:#60a5fa">━ 1. puse</span> &nbsp; <span style="color:#fb923c">╌╌ 2. puse</span> · T (tips) pa kreisi, L (spals) pa labi — kalna profils · <span style="color:#16a34a">╌╌ taught target (50/70/80/85/90/95)</span> · <span style="color:#ca8a04">┈ Davidsson (55/65/70/80/85/90)</span> · <span style="color:#0d9488">╌ Goodhew #31</span> · pelēkā josla = pro koridors (Ewell 8 mēles)${RECIPE_LEGEND}
+      <span style="color:#60a5fa">━ 1. puse</span> &nbsp; <span style="color:#fb923c">╌╌ 2. puse</span> · T (tips) pa kreisi, L (tube) pa labi — kalna profils · <span style="color:#16a34a">╌╌ taught target (50/70/80/85/90/95)</span> · <span style="color:#ca8a04">┈ Davidsson (55/65/70/80/85/90)</span> · <span style="color:#0d9488">╌ Goodhew #31</span> · pelēkā josla = pro koridors (Ewell 8 mēles)${RECIPE_LEGEND}
     </div>
   </div>`;
 }
@@ -389,23 +389,39 @@ function draw3D() {
   const ks = 9.2 / BLADE;
   const X = i => (distOf(i) - BLADE / 2) * ks;
   const HW = i => widthAt(distOf(i)) / 16;
-  const V = (s, i) => (s > 0 ? st[i].v1 : st[i].v2) / 22 + ap;
+  const apAt = i => 0.55 - 0.45 * (distOf(i) / BLADE);
+  const val = (s, i) => (s > 0 ? st[i].v1 : st[i].v2);
+  const spine = (s, i) => val(s, i) / 22;
+  const rail = (s, i) => 0.42 * spine(s, i);
+  const outH = (s, i, t) => rail(s, i) + (spine(s, i) - rail(s, i)) * (1 - t * t);
+  const inH = (i, t) => apAt(i) * (1 - t * t);
   const quads = [];
   const push = (pts, f, col, edge) => quads.push({ pts, f, col, edge, z: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4 });
+  const K = 4;
   for (let i = 0; i < n - 1; i++) {
     const d = (Math.abs(st[i].v1 - st[i].v2) + Math.abs(st[i + 1].v1 - st[i + 1].v2)) / 2;
     const edge = d >= 8 ? "#f87171" : (d >= 5 ? "#fbbf24" : null);
     for (const s of [1, -1]) {
       const col = v3Color(s > 0 ? (st[i].v1 + st[i + 1].v1) / 2 : (st[i].v2 + st[i + 1].v2) / 2);
-      push([proj(X(i), s * V(s, i), HW(i)), proj(X(i + 1), s * V(s, i + 1), HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), -HW(i + 1)), proj(X(i), s * V(s, i), -HW(i))], 1, col, edge);
-      push([proj(X(i), s * ap, HW(i)), proj(X(i + 1), s * ap, HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), HW(i + 1)), proj(X(i), s * V(s, i), HW(i))], 0.62, col);
-      push([proj(X(i), s * ap, -HW(i)), proj(X(i + 1), s * ap, -HW(i + 1)), proj(X(i + 1), s * V(s, i + 1), -HW(i + 1)), proj(X(i), s * V(s, i), -HW(i))], 0.62, col);
+      for (const h of [1, -1]) {
+        for (let k = 0; k < K; k++) {
+          const t0 = k / K, t1 = (k + 1) / K, fO = 1 - 0.32 * t0 * t0;
+          push([proj(X(i), s * outH(s, i, t0), h * HW(i) * t0), proj(X(i), s * outH(s, i, t1), h * HW(i) * t1), proj(X(i + 1), s * outH(s, i + 1, t1), h * HW(i + 1) * t1), proj(X(i + 1), s * outH(s, i + 1, t0), h * HW(i + 1) * t0)], fO, col, edge);
+          push([proj(X(i), s * inH(i, t0), h * HW(i) * t0), proj(X(i), s * inH(i, t1), h * HW(i) * t1), proj(X(i + 1), s * inH(i + 1, t1), h * HW(i + 1) * t1), proj(X(i + 1), s * inH(i + 1, t0), h * HW(i + 1) * t0)], 0.48, col);
+        }
+        push([proj(X(i), s * outH(s, i, 1), h * HW(i)), proj(X(i + 1), s * outH(s, i + 1, 1), h * HW(i + 1)), proj(X(i + 1), 0, h * HW(i + 1)), proj(X(i), 0, h * HW(i))], 0.68, col);
+      }
     }
   }
   for (const cap of [0, n - 1]) {
     for (const s of [1, -1]) {
       const col = v3Color(s > 0 ? st[cap].v1 : st[cap].v2);
-      push([proj(X(cap), s * ap, HW(cap)), proj(X(cap), s * ap, -HW(cap)), proj(X(cap), s * V(s, cap), -HW(cap)), proj(X(cap), s * V(s, cap), HW(cap))], 0.5, col);
+      for (const h of [1, -1]) {
+        for (let k = 0; k < K; k++) {
+          const t0 = k / K, t1 = (k + 1) / K;
+          push([proj(X(cap), s * outH(s, cap, t0), h * HW(cap) * t0), proj(X(cap), s * outH(s, cap, t1), h * HW(cap) * t1), proj(X(cap), s * inH(cap, t1), h * HW(cap) * t1), proj(X(cap), s * inH(cap, t0), h * HW(cap) * t0)], 0.55, col);
+        }
+      }
     }
   }
   quads.sort((a, b) => b.z - a.z);
@@ -420,7 +436,7 @@ function draw3D() {
     ctx.stroke();
   }
   ctx.font = "600 8px system-ui, sans-serif"; ctx.fillStyle = "#8a8b92"; ctx.textAlign = "center";
-  st.forEach((s, i) => { const [lx, ly2] = proj(X(i), 0, HW(i) + 0.5); ctx.fillText(s.p === "L" ? "spals" : String(s.p), lx, ly2 + 3); });
+  st.forEach((s, i) => { const [lx, ly2] = proj(X(i), 0, HW(i) + 0.5); ctx.fillText(s.p === "L" ? "tube" : String(s.p), lx, ly2 + 3); });
 }
 function v3Down(e) { v3.drag = true; v3.lx = e.clientX; v3.ly = e.clientY; }
 function v3Move(e) { if (!v3.drag) return; v3.yaw += (e.clientX - v3.lx) * 0.012; v3.pitch = Math.max(-1.45, Math.min(1.45, v3.pitch + (e.clientY - v3.ly) * 0.01)); v3.lx = e.clientX; v3.ly = e.clientY; draw3D(); }
@@ -441,7 +457,7 @@ function blade3D(r) {
       <span class="chip" style="font-size:11px;padding:2px 10px" onclick="v3Set(0,0.12)">📐 Priekša</span>
     </div>
     <canvas id="v3c" width="300" height="260" style="width:100%;max-width:420px;height:auto;display:block;background:radial-gradient(220px 140px at 50% 40%, #14161c 0%, #101114 70%);border:1px solid #2a2c33;border-radius:12px;margin-top:8px;touch-action:none;cursor:grab" onpointerdown="v3Down(event)" onpointermove="v3Move(event)" onpointerup="v3Up()" onpointerleave="v3Up()"></canvas>
-    <div style="font-size:10px;color:#a1a1aa;margin-top:4px">Velc, lai grozītu · platums = shaper kontūra (tips plata ~14.75–15.5 → kakls šaurs) · krāsa = biezums: 🟢 plāns (tips) → 🟤 vidējs → 🔴 biezs (spals) · kontūra: 🟡 asimetrija 5–8 · 🔴 asimetrija ≥8</div>
+    <div style="font-size:10px;color:#a1a1aa;margin-top:4px">Velc, lai grozītu · platums = shaper kontūra (tips plats → tube šaurs) · krāsa = biezums: 🟢 plāns (tips) → 🔴 biezs (tube) · muguriņa (spine) resnāka par malām (rails) · kontūra: 🟡 asimetrija 5–8 · 🔴 ≥8</div>
   </div>`;
 }
 const FIELD_LABELS = { wire_1: "1. drāts", wire_2: "2. drāts", wire_3: "3. drāts", status: "statuss", reitings_tagad: "reitings", reitings_sākumā: "reitings sākumā", metode: "metode", diegs: "diegs", tip_profiler_setting: "TP iestatījums", maker: "izgatavotājs", tube_length: "caurulītes garums", blade_length: "plāksnes garums" };
@@ -1238,7 +1254,7 @@ function updPrev() {
 // 🚧 datu kvalitātes sargi: acīmredzamu ievades kļūdu (vienību juceklis, decimāļi, typo) ķeršana pirms saglabāšanas
 const PLAUS_LEN = { tube_length: [24, 32], blade_length: [22, 31], cane_hardness: [5, 25] };
 const PLAUS_MM = { t: [12, 45], 2: [20, 65], 4: [35, 75], 8: [55, 95], 12: [65, 110], 16: [70, 120], 20: [75, 130], 24: [80, 135], l: [85, 150] };
-const mmLabel = p => p === "t" ? "tips" : (p === "l" ? "L (spals)" : p + "mm");
+const mmLabel = p => p === "t" ? "tips" : (p === "l" ? "L (tube)" : p + "mm");
 const LEN_LABELS = { tube_length: "caurulītes garums", blade_length: "plāksnes garums", cane_hardness: "cane_hardness" };
 function plausWarnings(r) {
   const w = [];
@@ -1777,7 +1793,7 @@ function render() {
         <div class="chips">${STATUSES.map(s => `<button class="chip ${f.status===s?"on":""}" onclick="newForm.status='${s}';render()">${s}</button>`).join("")}</div>
         <label>reitings_sākumā (1–10)</label>
         <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${f.reitings_sākumā==n?"on":""}" onclick="newForm.reitings_sākumā=${n};render()">${n}</button>`).join("")}</div>
-        <label>Mērījumi (mikrometrs, T=tip, L=spals)</label>
+        <label>Mērījumi (mikrometrs, T=tip, L=tube)</label>
         <details open><summary style="font-size:12px;color:#78716c;cursor:pointer">1. puse = kurā redzams 1. drāts mezgls · 2. puse = pretējā plāksne (mezgls neredzams)</summary>
           ${MM_POINTS.map(p => {
             const row = f.m.find(x => normPoint(x.point) === normPoint(p)) || {left:"",right:""};
@@ -1998,7 +2014,7 @@ function render() {
       </div>
 
       <div class="card">
-        <b style="font-size:14px">📐 Mērījumi <span class="sub" style="font-size:11px">(mikrometrs · T=tip, L=spals)</span></b>
+        <b style="font-size:14px">📐 Mērījumi <span class="sub" style="font-size:11px">(mikrometrs · T=tip, L=tube)</span></b>
         <div class="sub" style="font-size:11px;margin:4px 0 10px">1. puse = kurā redzams 1. drāts mezgls · 2. puse = pretējā plāksne</div>
         ${MM_POINTS.map(p => {
           const row = r.m.find(x => normPoint(x.point) === normPoint(p)) || {left:"",right:""};

@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v81</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v82</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -210,6 +210,11 @@ function reedToMarkdown(r) {
     r.wire_2 && `wire_2: ${r.wire_2}`,
     r.wire_3 && `wire_3: ${r.wire_3}`,
     r.tip_profiler_setting && `tip_profiler_setting: "${r.tip_profiler_setting}"`,
+    r.profiler && `profiler: "${r.profiler}"`,
+    r.profiler === "arundoMAX" && r.veidne && `veidne: "${r.veidne}"`,
+    r.profiler === "arundoMAX" && r.programma && `programma: "${r.programma}"`,
+    r.profiler === "arundoMAX" && r.nazes_augstums && `nazes_augstums: "${r.nazes_augstums}"`,
+    r.profiler === "arundoMAX" && r.iestatijumi && `iestatijumi: "${r.iestatijumi}"`,
     `status: ${r.status}`,
     r.saistīts_ar && `saistīts_ar: ${r.saistīts_ar}`,
     r.reitings_sākumā && `reitings_sākumā: "${r.reitings_sākumā}"`,
@@ -1094,7 +1099,7 @@ function parseReedMarkdown(text, fallbackId) {
   const reed = {
     reed_id: fm.reed_id || fallbackId, datums: fm.datums || today(),
     shape: fm.shape || "", maker: fm.maker || "", tube_length: fm.tube_length || "", tube_length_start: fm.tube_length_start || "", blade_length: fm.blade_length || "", blade_length_start: fm.blade_length_start || "", cane_manufacturer: fm.cane_manufacturer || "", metode: fm.metode || "", diegs: fm.diegs || "", cane_hardness: fm.cane_hardness || "",
-    wire_gauge: fm.wire_gauge || "", wire_1: fm.wire_1 || "", wire_2: fm.wire_2 || "", wire_3: fm.wire_3 || "", tip_profiler_setting: fm.tip_profiler_setting || "",
+    wire_gauge: fm.wire_gauge || "", wire_1: fm.wire_1 || "", wire_2: fm.wire_2 || "", wire_3: fm.wire_3 || "", tip_profiler_setting: fm.tip_profiler_setting || "", profiler: fm.profiler || "", veidne: fm.veidne || "", programma: fm.programma || "", nazes_augstums: fm.nazes_augstums || "", iestatijumi: fm.iestatijumi || "",
     status: fm.status || "testēšanā", saistīts_ar: fm.saistīts_ar || "",
     reitings_sākumā: fm.reitings_sākumā || "", reitings_tagad: fm.reitings_tagad || fm.reitings_sākumā || "",
     e_nestabila: fm.e_nestabila || "", e_pakape: fm.e_nestabilitates_pakape || "",
@@ -1259,7 +1264,7 @@ function go(v) {
 }
 
 function startNew() {
-  newForm = { reed_id: "…", datums: today(), shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
+  newForm = { reed_id: "…", datums: today(), shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", profiler: "", veidne: "", programma: "", nazes_augstums: "", iestatijumi: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
 }
 
 function setForm(k, v) {
@@ -1748,7 +1753,7 @@ function render() {
       <button class="bigbtn" onclick="go('new')"><span class="ico">🎵</span><div><b>Jauna mēle</b><div class="desc">Reģistrē tikko taisītu vai saņemtu mēli</div></div></button>
       <button class="bigbtn" onclick="go('library')"><span class="ico">🔎</span><div><b>Meklēt veco</b><div class="desc">Bibliotēka, reitingi un līdzīgās mēles</div></div></button>
       <button class="bigbtn" style="padding:14px" onclick="go('log')"><span class="ico" style="font-size:22px">⚡</span><div><b>Ātrais log</b><div class="desc">Pieraksti notikumu vai pārreitē mēli (2 tap)</div></div></button>
-      ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:12px">Tagad rotācijā:</b><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${rot.map(r => `<span class="pill s-${esc(r.status)}">${esc(r.reed_id)} · ${esc(r.reitings_tagad || r.reitings_sākumā || "–")}/10</span>`).join("")}</div></div>` : ""}
+      ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:12px">Tagad rotācijā:</b><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${rot.map(r => `<span class="pill s-${esc(r.status)}">${r.profiler==='arundoMAX'?'⚙ ':''}${esc(r.reed_id)} · ${esc(r.reitings_tagad || r.reitings_sākumā || "–")}/10</span>`).join("")}</div></div>` : ""}
       <div class="card"><b style="font-size:13px">⚙️ GitHub savienojums</b>
         <p class="txt">${cfg.token ? "Token ievadīts — ieraksti tiks saglabāti tavā repo." : "Bez token ieraksti saglabājas tikai šajā pārlūkā. Ievadi token, lai rakstītu straight uz Obsidian vault."}</p>
         <div style="display:flex;gap:8px"><input id="cfg-token" type="password" placeholder="GitHub token (fine-grained)" value="${esc(cfg.token)}" style="flex:1"><button class="chip" onclick="saveToken()">Saglabāt</button></div>
@@ -1804,6 +1809,12 @@ function render() {
           <div><label>2. drāts</label><input placeholder="6 / 7 / steel" value="${esc(f.wire_2)}" oninput="newForm.wire_2=this.value">${wireChipsNew(2)}</div>
           <div><label>3. drāts</label><input placeholder="6 / 6 dubultā / 7 / steel" value="${esc(f.wire_3)}" oninput="newForm.wire_3=this.value">${wireChipsNew(3)}</div>
           <div><label>tip_profiler_setting</label><input placeholder="0.5" value="${esc(f.tip_profiler_setting)}" oninput="newForm.tip_profiler_setting=this.value"></div>
+          <div><label>profilators</label><div class="chips"><button class="chip ${f.profiler!=='arundoMAX'?'on':''}" onclick="newForm.profiler='';render()">manuāls</button><button class="chip ${f.profiler==='arundoMAX'?'on':''}" onclick="newForm.profiler='arundoMAX';render()">⚙ arundoMAX</button></div></div>
+          ${f.profiler==='arundoMAX'?`
+          <div><label>veidne (template)</label><input placeholder="FG2 / PM / THOM" value="${esc(f.veidne)}" oninput="newForm.veidne=this.value"></div>
+          <div><label>programma (slot)</label><input placeholder="piem. FG2-full" value="${esc(f.programma)}" oninput="newForm.programma=this.value"></div>
+          <div><label>nazes augstums (mm)</label><input inputmode="decimal" placeholder="piem. 2.35" value="${esc(f.nazes_augstums)}" oninput="newForm.nazes_augstums=this.value"></div>
+          <div><label>iestatījumi</label><input placeholder="w/l/parabola · tip 3.0 · mid 4.0 · rounds 2 · slow" value="${esc(f.iestatijumi)}" oninput="newForm.iestatijumi=this.value"></div>`:""}
           <div><label>saistīts_ar</label><input placeholder="[[...]]" value="${esc(f.saistīts_ar)}" oninput="newForm.saistīts_ar=this.value"></div>
         </div>
         <label>metode (kā taisīja blanku)</label>

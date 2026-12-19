@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v78</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v79</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -389,10 +389,10 @@ function draw3D() {
   const widthAt = d => { const P = prof; if (d <= P[0][0]) return P[0][1]; for (let j = 1; j < P.length; j++) if (d <= P[j][0]) { const x0 = P[j-1][0], y0 = P[j-1][1], x1 = P[j][0], y1 = P[j][1]; return y0 + (y1 - y0) * (d - x0) / ((x1 - x0) || 1); } return P[P.length - 1][1]; };
   const ks = 9.2 / BLADE;
   const U = BLADE / 9.2;
-  const tu = TL / U;
+  const tu = TL / U * 0.45;
   const X = i => (distOf(i) - BLADE / 2 - tu / 2) * ks;
   const HW = i => widthAt(distOf(i)) / U;
-  let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, st[i].v1, st[i].v2) / 100 / U * 8; const gy = -mx - 0.3;
+  let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, st[i].v1, st[i].v2) / 100 / U * 5; const gy = -mx - 0.3;
   ctx.beginPath();
   for (let i = 0; i < n; i++) { const [px, py] = proj(X(i), gy, HW(i)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
   for (let i = n - 1; i >= 0; i--) { const [px, py] = proj(X(i), gy, -HW(i)); ctx.lineTo(px, py); }
@@ -401,7 +401,7 @@ function draw3D() {
   ctx.strokeStyle = "rgba(74,222,128,.35)"; ctx.lineWidth = 1; ctx.stroke();
   const apAt = i => 0.20 - 0.17 * (distOf(i) / BLADE);
   const val = (s, i) => (s > 0 ? st[i].v1 : st[i].v2);
-  const spine = (s, i) => val(s, i) / 100 / U * 8;
+  const spine = (s, i) => val(s, i) / 100 / U * 5;
   const rail = (s, i) => 0.42 * spine(s, i);
   const outH = (s, i, t) => rail(s, i) + (spine(s, i) - rail(s, i)) * (1 - t * t);
   const inH = (i, t) => apAt(i) * (1 - t * t);
@@ -435,17 +435,17 @@ function draw3D() {
     }
   }
   const xT0 = X(n - 1), xT1 = xT0 + tu;
-  const tw = HW(n - 1) * 0.9, thh = tw * 0.72, NS = 8, tubeCol = [96, 76, 58];
+  const tw = HW(n - 1) * 0.9, thh = tw * 0.72, NS = 8, tubeCol = [74, 62, 52];
   const vert = k => { const a = k / NS * 2 * Math.PI; return [Math.cos(a) * thh, Math.sin(a) * tw]; };
   for (let k = 0; k < NS; k++) {
     const [y0, z0] = vert(k), [y1, z1] = vert(k + 1);
     push([proj(xT0, y0, z0), proj(xT1, y0, z0), proj(xT1, y1, z1), proj(xT0, y1, z1)], 0.75, tubeCol);
     push([proj(xT1, y0, z0), proj(xT1, y1, z1), proj(xT1, y1, z1), proj(xT1, y0, z0)], 0.42, tubeCol);
   }
-  for (const wx of [xT0 + 1 / U, xT0 + 9.5 / U, xT1 - 3.2 / U]) {
+  for (const wx of [xT0 + 0.15, xT0 + 9.5 / U]) {
     for (let k = 0; k < NS; k++) {
       const [y0, z0] = vert(k), [y1, z1] = vert(k + 1);
-      push([proj(wx - 0.13, y0 * 1.07, z0 * 1.07), proj(wx + 0.13, y0 * 1.07, z0 * 1.07), proj(wx + 0.13, y1 * 1.07, z1 * 1.07), proj(wx - 0.13, y1 * 1.07, z1 * 1.07)], 1, [198, 124, 56]);
+      push([proj(wx - 0.1, y0 * 1.05, z0 * 1.05), proj(wx + 0.1, y0 * 1.05, z0 * 1.05), proj(wx + 0.1, y1 * 1.05, z1 * 1.05), proj(wx - 0.1, y1 * 1.05, z1 * 1.05)], 0.5, [60, 48, 38]);
     }
   }
   quads.sort((a, b) => b.z - a.z);

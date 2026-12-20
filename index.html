@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v92</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v94</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1325,7 +1325,7 @@ function interventionCardHtml() {
   </div>`;
 }
 
-let logTarget = reeds.length ? reeds[0].reed_id : "";
+let logTarget = (reeds.find(r => r.status === "testēšanā" || r.status === "aktīva") || reeds[0] || {}).reed_id || "";
 let newForm = null;
 let editTarget = null;
 let editDraft = ""; let entryRating = 0;
@@ -1363,6 +1363,31 @@ function reedAge(r, at) {
   if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const n = Math.round((new Date(day) - new Date(start)) / 86400000);
   return n >= 0 ? n : null;
+}
+// ---- v93: rotation helpers for the home screen / quick log ----
+const isRot = r => r.status === "testēšanā" || r.status === "aktīva";
+// days since the reed was last touched; a never-logged reed counts from its creation date
+function idleDays(r) {
+  const d = daysSincePlayed(r);
+  if (d < 99) return { days: d, played: true };
+  const age = reedAge(r, today());
+  return { days: age === null ? 0 : age, played: false };
+}
+function rotationSorted() {
+  return reeds.filter(isRot).map(r => ({ r, i: idleDays(r), m: minutesPlayed(r) }))
+    .sort((a, b) => b.i.days - a.i.days || a.m - b.m).map(x => x.r);
+}
+function rotLine(r) {
+  const i = idleDays(r), m = minutesPlayed(r);
+  const rt = r.reitings_tagad || r.reitings_sākumā || "–";
+  return `${r.profiler === "arundoMAX" ? "⚙ " : ""}${r.reed_id} · ${rt}/10 · ` + (i.played ? `🕒 ${i.days}d` : "🆕 nav spēlēta") + (m > 0 ? ` · ${Math.round(m)} min` : "") + (i.days >= 14 ? " ⚠️" : "");
+}
+let homeAll = false;       // home rotation card: false = only the most idle HOME_N
+const HOME_N = 6;
+function quickLogFor(id) {
+  if (!reeds.find(x => x.reed_id === id)) return;
+  if (logTarget !== id) { quickRating = 0; logTag = ""; logDraft = ""; wireSel = { wire: null, action: null }; wireTo = ""; }
+  logTarget = id; go("log");
 }
 function playPool() { return reeds.filter(r => r.status === "testēšanā"); }
 
@@ -2022,29 +2047,40 @@ function render() {
   document.getElementById("subtitle").textContent = `Fagots/Mēles/Reeds · ${reeds.length} mēles` + (cfg.token ? " · 🔗 GitHub" : " · lokāli");
 
   if (view === "sakums") {
-    const rot = reeds.filter(r => r.status === "testēšanā" || r.status === "aktīva");
+    const rot = rotationSorted();
+    const capped = rot.length > HOME_N + 1 && !homeAll;   // a single leftover reed is not worth a toggle
+    const shown = capped ? rot.slice(0, HOME_N) : rot;
+    const rotRows = shown.map(r => `<div style="display:flex;gap:6px;margin-top:6px;align-items:stretch">
+        <button class="pill s-${esc(r.status)}" style="flex:1;text-align:left;font-size:13px;padding:10px 12px;cursor:pointer" onclick="quickLogFor('${esc(r.reed_id)}')">${esc(rotLine(r))}</button>
+        <button class="chip" style="padding:6px 12px" title="Pilna kartīte" onclick="enterEdit('${esc(r.reed_id)}')">✎</button></div>`).join("")
+      + (rot.length > HOME_N + 1 ? `<button class="chip" style="margin-top:8px;width:100%" onclick="homeAll=${!homeAll};render()">${homeAll ? "▲ Rādīt tikai " + HOME_N + " ilgāk nespēlētās" : "▼ Rādīt visas " + rot.length + " (vēl " + (rot.length - HOME_N) + ")"}</button>` : "");
     app.innerHTML = `
-      <button class="bigbtn" onclick="go('new')"><span class="ico">🎵</span><div><b>Jauna mēle</b><div class="desc">Reģistrē tikko taisītu vai saņemtu mēli</div></div></button>
-      <button class="bigbtn" onclick="go('library')"><span class="ico">🔎</span><div><b>Meklēt veco</b><div class="desc">Bibliotēka, reitingi un līdzīgās mēles</div></div></button>
-      <button class="bigbtn" style="padding:14px" onclick="go('log')"><span class="ico" style="font-size:22px">⚡</span><div><b>Ātrais log</b><div class="desc">Pieraksti notikumu vai pārreitē mēli (2 tap)</div></div></button>
-      ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:12px">Tagad rotācijā:</b><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${rot.map(r => `<span class="pill s-${esc(r.status)}" style="cursor:pointer" onclick="enterEdit('${esc(r.reed_id)}')">${r.profiler==='arundoMAX'?'⚙ ':''}${esc(r.reed_id)} · ${esc(r.reitings_tagad || r.reitings_sākumā || "–")}/10</span>`).join("")}</div></div>` : ""}
-      <div class="card"><b style="font-size:13px">⚙️ GitHub savienojums</b>
-        <p class="txt">${cfg.token ? "Token ievadīts — ieraksti tiks saglabāti tavā repo." : "Bez token ieraksti saglabājas tikai šajā pārlūkā. Ievadi token, lai rakstītu straight uz Obsidian vault."}</p>
+      ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:13px">Tagad rotācijā</b>
+        <div class="sub" style="font-size:11px;margin-top:2px">${rot.length} mēles · ilgāk nespēlētās augšā · piespied mēli = ātrais log · ✎ = pilna kartīte</div>${rotRows}</div>`
+        : `<div class="card"><b style="font-size:13px">Rotācijā nav mēļu</b><div class="sub" style="font-size:12px;margin-top:4px">Mēles ar statusu <b>testēšanā</b> vai <b>aktīva</b> parādīsies šeit.</div></div>`}
+      <button class="bigbtn" style="padding:16px" onclick="go('play')"><span class="ico">🎡</span><div><b>Ko spēlēt šodien?</b><div class="desc">Break-in ritenis izvēlas vismazāk iespēlēto mēli</div></div></button>
+      <div style="display:flex;gap:8px">
+        <button class="bigbtn" style="padding:14px;flex:1" onclick="go('new')"><span class="ico" style="font-size:22px">🎵</span><div><b>Jauna mēle</b></div></button>
+        <button class="bigbtn" style="padding:14px;flex:1" onclick="go('log')"><span class="ico" style="font-size:22px">⚡</span><div><b>Ātrais log</b></div></button>
+      </div>
+      ${cfg.token ? `<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sub" style="font-size:12px;flex:1">🔗 GitHub savienots</span><button class="chip" onclick="doPull()">⬇️ Ielādēt</button><button class="chip" onclick="go('settings')">⚙️</button></div>${(() => { const d = tokenDaysLeft(); return d !== null && d <= 7 ? tokenBadgeHtml() : ""; })()}</div>`
+      : `<div class="card"><b style="font-size:13px">⚙️ GitHub savienojums</b>
+        <p class="txt">Bez token ieraksti saglabājas tikai šajā pārlūkā. Ievadi token, lai rakstītu straight uz Obsidian vault.</p>
         <div style="display:flex;gap:8px"><input id="cfg-token" type="password" placeholder="GitHub token (fine-grained)" value="${esc(cfg.token)}" style="flex:1"><button class="chip" onclick="saveToken()">Saglabāt</button></div>
-        ${cfg.token ? `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="sub" style="font-size:11px;white-space:nowrap">Derīgs līdz:</span><input id="cfg-tokenexp" type="date" value="${esc(cfg.tokenExp || "")}" onchange="saveTokenExp()"></div>` : ""}
-        ${tokenBadgeHtml()}
-        ${cfg.token ? `<button class="chip" style="margin-top:10px" onclick="doPull()">⬇️ Ielādēt mēles no GitHub</button>
-        <button class="chip" style="margin-top:10px" onclick="testConnection()">🔧 Testēt savienojumu</button>
-        <pre id="testresult" style="display:none;margin-top:10px;max-height:200px"></pre>` : ""}
         <p class="note">Token: github.com → Settings → Developer settings → Personal access tokens → Fine-grained → tikai obsidian-domas-utt repo, atļauja "Contents: Read and write".</p>
-      </div>`;
+      </div>`}`;
   }
 
   else if (view === "log") {
+    if (!reeds.find(r => r.reed_id === logTarget)) logTarget = (reeds.find(isRot) || reeds[0] || {}).reed_id || "";
+    const lt = reeds.find(r => r.reed_id === logTarget);
+    const optOf = r => `<option value="${esc(r.reed_id)}" ${r.reed_id===logTarget?"selected":""}>${esc(r.reed_id)} — ${esc(r.status)}</option>`;
+    const rotL = reeds.filter(isRot), othL = reeds.filter(r => !isRot(r));
     app.innerHTML = `
       <div class="card">
         <label>Mēle</label>
-        <select onchange="logTarget=this.value;render()">${reeds.map(r => `<option value="${esc(r.reed_id)}" ${r.reed_id===logTarget?"selected":""}>${esc(r.reed_id)} — ${esc(r.status)}</option>`).join("")}</select>
+        <select onchange="logTarget=this.value;render()">${rotL.length ? `<optgroup label="Rotācijā">${rotL.map(optOf).join("")}</optgroup>` : ""}${othL.length ? `<optgroup label="Pārējās">${othL.map(optOf).join("")}</optgroup>` : ""}</select>
+        ${lt ? `<div class="sub" style="font-size:12px;margin-top:4px">Pašlaik <b>${esc(lt.reitings_tagad || lt.reitings_sākumā || "–")}/10</b> · ${idleDays(lt).played ? "pēdējais ieraksts pirms " + idleDays(lt).days + " d" : "vēl nav ierakstu"}</div>` : ""}
         <label>Ātrais reitings (1–10)</label>
         <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${quickRating===n?"on":""}" onclick="quickRating=quickRating===${n}?0:${n};render()">${n}</button>`).join("")}</div>
         <label>Drāts (ja mainīji)</label>
@@ -2591,6 +2627,8 @@ function render() {
       ${tokenBadgeHtml()}
       <button class="primary" onclick="saveSettings()">Saglabāt</button>
       <button class="chip" style="margin-top:10px" onclick="doPull()">⬇️ Ielādēt mēles no GitHub</button>
+      ${cfg.token ? `<button class="chip" style="margin-top:10px" onclick="testConnection()">🔧 Testēt savienojumu</button>
+      <pre id="testresult" style="display:none;margin-top:10px;max-height:200px"></pre>` : ""}
       <div class="card" style="margin-top:14px;background:#0d2b1d;border-color:#14532d"><b style="font-size:13px">💾 Rezerves kopija</b>
         <div class="sub" style="font-size:11px;margin:4px 0 8px">Lejupielādē pilnu JSON kopiju (visas mēles + logi). Glabā kaut kur drošībā — no tās var atjaunot visu.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">

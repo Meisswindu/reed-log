@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v82</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v83</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -165,8 +165,7 @@ function importBackup(input) {
         const local = reeds.find(x => x.reed_id === incoming.reed_id);
         if (!local) return incoming; // new reed: take it
         // both exist: keep whichever has the newer last log stamp / edited marker
-        const stamp = r => r.log && r.log.length ? String(r.log[r.log.length - 1].stamp) : "";
-        return stamp(incoming) > stamp(local) ? incoming : local;
+        return editStampOf(incoming) > editStampOf(local) ? incoming : local;
       };
       const merged = data.reeds.map(mergeReed);
       // keep local-only reeds too
@@ -216,14 +215,14 @@ function reedToMarkdown(r) {
     r.profiler === "arundoMAX" && r.nazes_augstums && `nazes_augstums: "${r.nazes_augstums}"`,
     r.profiler === "arundoMAX" && r.iestatijumi && `iestatijumi: "${r.iestatijumi}"`,
     `status: ${r.status}`,
-    r.saistīts_ar && `saistīts_ar: ${r.saistīts_ar}`,
+    r.saistīts_ar && `saistīts_ar: "${String(r.saistīts_ar).replace(/"/g, "'")}"`,
     r.reitings_sākumā && `reitings_sākumā: "${r.reitings_sākumā}"`,
     r.reitings_tagad && `reitings_tagad: "${r.reitings_tagad}"`,
-    r.e_nestabila === "jā" && `e_nestabila: "jā"`,
+    (r.e_nestabila === "jā" || r.e_nestabila === "nē") && `e_nestabila: "${r.e_nestabila}"`,
     r.e_nestabila === "jā" && r.e_pakape && `e_nestabilitates_pakape: "${r.e_pakape}"`,
     "---"
   ].filter(Boolean).join("\n");
-  const meas = r.m.length ? "\n" + r.m.map(row => `${row.point} - ${row.left}, ${row.right}`).join("\n") + "\n" : "";
+  const meas = r.m.length ? "\n" + r.m.map(row => `${row.point} - ${String(row.left).replace(",", ".")}, ${String(row.right).replace(",", ".")}`).join("\n") + "\n" : "";
   const measHist = (r.meas_log || []).map(h => `${h.stamp}: ${h.changes.map(c => `${c.point} ${c.side === "left" ? "1. puse" : "2. puse"} ${c.from}→${c.to}`).join("; ")}`).join("\n");
   const eHist = (r.e_log || []).map(h => `${h.stamp}: E ${h.from} → ${h.to}`).join("\n");
   const fHist = (r.field_log || []).map(h => `${h.stamp}: ${h.changes.map(c => `${c.k} ${c.from}→${c.to}`).join("; ")}`).join("\n");
@@ -398,7 +397,7 @@ function draw3D() {
   const tu = TL / U * 0.45;
   const X = i => (distOf(i) - BLADE / 2 - tu / 2) * ks;
   const HW = i => widthAt(distOf(i)) / U;
-  let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, st[i].v1, st[i].v2) / 100 / U * 6.5; const gy = -mx - 0.3;
+  let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, st[i].v1, st[i].v2); mx = mx / 100 / U * 6.5; const gy = -mx - 0.3;
   ctx.beginPath();
   for (let i = 0; i < n; i++) { const [px, py] = proj(X(i), gy, HW(i)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
   for (let i = n - 1; i >= 0; i--) { const [px, py] = proj(X(i), gy, -HW(i)); ctx.lineTo(px, py); }
@@ -901,7 +900,7 @@ function diagnose(r, sym) {
 function corrRow(label, d) {
   if (!d.unstable || !d.stable) return "";
   const u = d.unstable, s = d.stable;
-  return `<tr><td>${label}</td><td>${u.diff.toFixed(1)}</td><td>${s.diff.toFixed(1)}</td><td style="font-weight:700;color:${u.diff > s.diff ? "#b91c1c" : "#15803d"}">${u.diff > s.diff ? "↑" : "↓"} ${Math.abs(u.diff - s.diff).toFixed(1)}</td></tr>`;
+  return `<tr><td>${label}</td><td>${u.diff.toFixed(1)}</td><td>${s.diff.toFixed(1)}</td><td style="font-weight:700;color:${u.diff > s.diff ? "#f87171" : "#4ade80"}">${u.diff > s.diff ? "↑" : "↓"} ${Math.abs(u.diff - s.diff).toFixed(1)}</td></tr>`;
 }
 function lastEditStamp(r) {
   if (!r.log || !r.log.length) return r.datums || "";
@@ -917,6 +916,13 @@ function sparkline(values) {
   return `<svg class="spark" width="${w}" height="${h}"><polyline points="${pts}" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${w}" cy="${h-(values[values.length-1]/10)*h}" r="2.5" fill="#fcd34d"/></svg>`;
 }
 
+// newest edit timestamp across log / history / comments (used by sync, stale-guard and import)
+function editStampOf(r) {
+  const st = [];
+  (r.log || []).forEach(e => st.push(String(e.stamp)));
+  [r.field_log, r.meas_log, r.e_log, r.comments].forEach(a => (a || []).forEach(e => st.push(String(e.stamp))));
+  return st.sort().pop() || "";
+}
 // ---------------- GitHub API ----------------
 async function gh(path, opts = {}) {
   if (!cfg.token) throw new Error("Nav ievadīts GitHub token (⚙️ iestatījumi)");
@@ -989,12 +995,6 @@ async function pullFromGithub() {
     batch.filter(Boolean).forEach(r => out.push(r));
   }
   // MERGE by newest edit stamp (log + vēsture): whichever copy was edited last wins — lokālās izmaiņas (piem. nesaņemtie sync tokena mēpos) vairs nepazūd
-  const editStampOf = r => {
-    const st = [];
-    if (r.log && r.log.length) st.push(String(r.log[r.log.length - 1].stamp));
-    [r.field_log, r.meas_log, r.e_log, r.comments].forEach(a => { if (a && a.length) st.push(String(a[a.length - 1].stamp)); });
-    return st.sort().pop() || "";
-  };
   let updated = 0;
   const heal = [];
   const keepLocalKeys = new Set();
@@ -1042,15 +1042,16 @@ function dedupeReeds() {
 }
 
 function parseReedMarkdown(text, fallbackId) {
+  text = String(text).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const m = text.match(/^---\n([\s\S]*?)\n---/);
   if (!m) return null;
   const fm = {};
   m[1].split("\n").forEach(line => {
-    const kv = line.match(/^(\w+):\s*(.*)$/);
+    const kv = line.match(/^([^\s:]+):\s*(.*)$/);
     if (kv) fm[kv[1]] = kv[2].replace(/^"|"$/g,"").trim();
   });
   const body = text.slice(m[0].length);
-  const eSec = (body.split(/## Testēšana\s*\n/)[1] || "").split(/## /)[0];
+  const eSec = (body.split(/## Testēšana\s*\n/)[1] || "").split(/\n## /)[0];
   const e_log = [];
   eSec.split("\n").forEach(line => {
     const em = line.match(/^\s*(\d{4}-\d{2}-\d{2}[ \d:]*):\s*E\s+(.+?)\s*→\s*(.+)$/);
@@ -1067,19 +1068,20 @@ function parseReedMarkdown(text, fallbackId) {
     if (rm) { rating = parseInt(rm[1],10); rest = rest.replace(rm[0],"").trim(); }
     if (stamp) log.push({ stamp, rating, text: rest });
   }
-  const measSec = (body.split(/## Mērījumi\s*\n/)[1] || "").split(/## /)[0];
+  const measAll = (body.split(/## Mērījumi\s*\n/)[1] || "").split(/\n## /)[0];
+  const measSec = measAll.split(/### Vēsture/)[0];
   const meas = [];
   measSec.split("\n").forEach(line => {
-    const mm = line.match(/^\s*([\w]+)\s*-\s*(\d+(?:[.,]\d+)?)\s*(?:,\s*(\d+(?:[.,]\d+)?))?/);
-    if (mm) meas.push({ point: mm[1], left: mm[2], right: mm[3] || "" });
+    const mm = line.match(/^\s*(\w+)\s*-\s*([\d.,]*?)\s*(?:,\s*([\d.,]*))?\s*$/);
+    if (mm && (mm[2] || mm[3]) && MM_POINTS.some(pt => normPoint(pt) === normPoint(mm[1]))) meas.push({ point: mm[1], left: (mm[2] || "").replace(",", "."), right: (mm[3] || "").replace(",", ".") });
   });
-  const notesSec = (body.split(/## Piezīmes\s*\n/)[1] || "").split(/## /)[0];
+  const notesSec = (body.split(/## Piezīmes\s*\n/)[1] || "").split(/\n## /)[0];
   const notes = [];
   notesSec.split("\n").forEach(line => {
     const cm = line.match(/^\s*(\d{4}-\d{2}-\d{2}[ \d:]*)\s*—\s*(.*)/);
     if (cm && cm[2].trim()) notes.push({ stamp: cm[1].trim(), text: cm[2].trim() });
   });
-  const histSec = (measSec.split(/### Vēsture\s*\n/)[1] || "");
+  const histSec = (measAll.split(/### Vēsture\s*\n/)[1] || "");
   const meas_log = [];
   const field_log = [];
   histSec.split("\n").forEach(line => {
@@ -1090,7 +1092,7 @@ function parseReedMarkdown(text, fallbackId) {
     hm[2].split(";").forEach(part => {
       const pm = part.trim().match(/^(\S+)\s+(kreisā|labā|1\. puse|2\. puse)\s+(\S+?)→(\S+)$/);
       if (pm) changes.push({ point: pm[1], side: (pm[2] === "kreisā" || pm[2] === "1. puse") ? "left" : "right", from: pm[3], to: pm[4] });
-      const fm2 = part.trim().match(/^(wire_[123]|status|reitings_tagad|reitings_sākumā|reitings_sakumā|metode|tip_profiler_setting)\s+(.+?)→(.+)$/);
+      const fm2 = part.trim().match(new RegExp("^(" + Object.keys(FIELD_LABELS).join("|") + "|reitings_sakumā)\\s*(.*?)→(.+)$"));
       if (fm2) fchanges.push({ k: fm2[1], from: fm2[2], to: fm2[3] });
     });
     if (changes.length) meas_log.push({ stamp: hm[1].trim(), changes });
@@ -1179,11 +1181,12 @@ function quickStatus(id, s) {
   r.status = s;
   r.log.push({ stamp: nowStamp(), rating: r.reitings_tagad || "", text: `Statuss: ${s} (no 🎡 riteņa)` });
   persist(); render(); toast("Statuss: " + s + " ✓");
+  pushToGithub(r, "statuss");
 }
 
 function spinWheel() {
   const pool = playPool();
-  if (!pool.length) return;
+  if (!pool.length || playSpin) return;
   // weighted pick: longer unplayed AND fewer accumulated minutes = heavier weight
   const mins = pool.map(minutesPlayed);
   const maxM = Math.max(...mins);
@@ -1195,7 +1198,7 @@ function spinWheel() {
   let i = 0, delay = 50;
   const el = document.getElementById("wheelface");
   const tick = () => {
-    el.textContent = pool[i % pool.length].reed_id;
+    if (el) el.textContent = pool[i % pool.length].reed_id;
     i++;
     if (delay < 320) { delay += 14; playSpin = setTimeout(tick, delay); }
     else { playPick = chosen.reed_id; playVia = "wheel"; clearTimeout(playSpin); playSpin = null; render(); }
@@ -1246,9 +1249,8 @@ async function pushToGithub(r, what) {
   try {
     const blob = await gh(`/repos/${cfg.owner}/${cfg.repo}/contents/${encPath(path)}?ref=${encodeURIComponent(cfg.branch)}`);
     const remote = decodeURIComponent(escape(atob(blob.content)));
-    const stamps = t => (t.match(/\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?/g) || []).sort().slice(-1)[0] || "";
-    const local = r.log && r.log.length ? String(r.log[r.log.length-1].stamp) : "";
-    if (stamps(remote) > local) {
+    const remoteR = parseReedMarkdown(remote, r.reed_id);
+    if (remoteR && editStampOf(remoteR) > editStampOf(r)) {
       const ok = confirm(`⚠️ GitHub kopija ${r.reed_id}.md ir JAUNĀKA par telefona kopiju.\n(Kopā ārpus telefona kāds ir labojis — piem. Obsidian vai pārlūks.)\n\nTurpināt un pārrakstīt GitHub? (OK = jā, Atcelt = nesaglabā un vispirms spied ⬇️ Ielādēt)`);
       if (!ok) { toast("⏸️ Saglabāšana atcelta — vispirms ielādē no GitHub"); return; }
     }
@@ -1317,6 +1319,7 @@ function qualityGaps(r) {
   return gaps;
 }
 function saveReed() {
+  if (reeds.some(x => x.reed_id === newForm.reed_id)) { toast("⚠️ ID " + newForm.reed_id + " jau eksistē"); return; }
   const _warn = plausWarnings(newForm);
   if (_warn.length && !confirm("⚠️ Iespējamas ievades kļūdas:\n\n" + _warn.join("\n") + "\n\nSaglabāt tāpat?")) return;
   // a fresh reed's current rating = its starting rating (until re-rated)
@@ -1563,7 +1566,7 @@ function wizChoose(k) {
     wiz.axes.pitch = k;
     wiz.mode = "intonation2";
     wiz.q = "Cik stipra ir mēle?";
-    wiz.opts = [["strong", "💪 Stipra"], ["weak", "🍂 Vāja"], ["none", "🔁 Hronisks (vienmēr tā)"]];
+    wiz.opts = [["strong", "💪 Stipra"], ["weak", "🍂 Vāja"], ["none", "🔁 Hronisks (vienmēr tā)"]].filter(o => !(k === "unstable" && o[0] === "none"));
     wiz.phase = "branch";
     render(); return;
   }
@@ -1717,6 +1720,7 @@ function saveLog() {
   if (!quickRating && !combined) return;
   if (!quickRating) { toast("⭐ Ievērtē mēli 1–10 — reitings ir svarīgs datam!"); return; }
   const r = reeds.find(x => x.reed_id === logTarget);
+  if (!r) { toast("Izvēlies mēli"); return; }
   const entry = { stamp: nowStamp(), rating: quickRating || null, text: combined };
   r.log.push(entry);
   if (quickRating) r.reitings_tagad = quickRating;
@@ -1742,7 +1746,7 @@ function similarity(a, b) {
 
 function render() {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("on"));
-  const tabId = { sakums:"t-sakums", log:"t-log", play:"t-play", new:"t-new", library:"t-lib", diag:"t-diag", stats:"t-stats", settings:"t-sakums" }[view] || "t-sakums";
+  const tabId = { sakums:"t-sakums", log:"t-log", play:"t-play", new:"t-new", library:"t-lib", diag:"t-diag", stats:"t-stats", vednis:"t-wiz", edit:"t-lib", settings:"t-sakums" }[view] || "t-sakums";
   document.getElementById(tabId).classList.add("on");
   const app = document.getElementById("app");
   document.getElementById("subtitle").textContent = `Fagots/Mēles/Reeds · ${reeds.length} mēles` + (cfg.token ? " · 🔗 GitHub" : " · lokāli");
@@ -1856,7 +1860,7 @@ function render() {
       ${pool.length ? `
       <div id="wheelface" style="margin:18px auto 6px;width:180px;height:180px;border-radius:50%;background:#1d1e23;border:6px solid #4ade80;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#f4f4f5">${playPick || pool[0].reed_id}</div>
       <div style="text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="primary" onclick="spinWheel()">🎯 Griezt riņķi</button><button class="chip" onclick="pickMode=!pickMode;render()">✋ Izvēlēties pašam</button></div>
-      ${!chosen && pickMode && !playSpin ? `<div class="card" style="margin-top:12px;background:#eff6ff;border-color:#93c5fd"><b style="font-size:13px">Izvēlies mēli:</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${pool.map(r => `<button class="chip" onclick="playPick='${esc(r.reed_id)}';playVia='manual';pickMode=false;render()">${esc(r.reed_id)} · ${daysSincePlayed(r) >= 99 ? "nav spēlēta" : daysSincePlayed(r) + "d"}, ${minutesPlayed(r)}min</button>`).join("")}</div></div>` : ""}
+      ${!chosen && pickMode && !playSpin ? `<div class="card" style="margin-top:12px;background:#172337;border-color:#1e3a5f"><b style="font-size:13px">Izvēlies mēli:</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${pool.map(r => `<button class="chip" onclick="playPick='${esc(r.reed_id)}';playVia='manual';pickMode=false;render()">${esc(r.reed_id)} · ${daysSincePlayed(r) >= 99 ? "nav spēlēta" : daysSincePlayed(r) + "d"}, ${minutesPlayed(r)}min</button>`).join("")}</div></div>` : ""}
       ${chosen ? `
         <div class="card" style="margin-top:14px;background:#0d2b1d;border-color:#14532d">
           <b style="font-size:13px">${esc(chosen.reed_id)} — iespēlē un ieraksti!</b>
@@ -1917,7 +1921,7 @@ function render() {
           <span style="width:52px;font-size:12px;font-weight:700">${esc(x.id)}</span>
           <div style="flex:1;height:14px;background:#2a2c33;border-radius:7px;overflow:hidden"><div style="width:${Math.min(100, x.mins / 4)}%;height:100%;background:${x.rating >= 7 ? "#22c55e" : x.rating >= 5 ? "#f59e0b" : "#ef4444"}"></div></div>
           <span style="font-size:12px;color:#78716c;width:60px;text-align:right">${x.mins} min</span>
-          <span style="font-size:12px;font-weight:700;width:36px;text-align:right;color:${x.rating >= 7 ? "#16a34a" : x.rating >= 5 ? "#b45309" : "#b91c1c"}">${x.rating}</span>
+          <span style="font-size:12px;font-weight:700;width:36px;text-align:right;color:${x.rating >= 7 ? "#4ade80" : x.rating >= 5 ? "#fbbf24" : "#f87171"}">${x.rating}</span>
         </div>`).join("")}
       </div>
       <div class="sub" style="font-size:11px;margin-top:6px">Sarkans &lt;5 · dzeltens 5–6 · zaļš ≥7 reitings. (Jo vairāk ierakstu, jo skaidrāk redzēsi, vai ilgāks break-in dod labāku reitingu.)</div>` : "<p class='txt' style='margin-top:8px'>Vēl nav pietiekami daudz 🎡 ierakstu ar minūtēm un reitingu.</p>"}
@@ -1927,7 +1931,7 @@ function render() {
       <div style="margin-top:10px"><b style="font-size:12px">${title}</b>
         ${groups.map(g => `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">
           <span style="font-size:12px;width:110px">${esc(g.k)} <span class="sub" style="font-size:10px">(${g.n})</span></span>
-          <div style="flex:1;height:12px;background:#f5f5f4;border-radius:6px;overflow:hidden"><div style="width:${g.avg*10}%;height:100%;background:#8b5cf6"></div></div>
+          <div style="flex:1;height:12px;background:#2a2c33;border-radius:6px;overflow:hidden"><div style="width:${g.avg*10}%;height:100%;background:#8b5cf6"></div></div>
           <span style="font-size:12px;font-weight:700;width:28px;text-align:right">${fmt(g.avg)}</span>
         </div>`).join("")}
       </div>` : "").join("") || "<p class='txt'>Vēl nav datu.</p>"}
@@ -1943,7 +1947,7 @@ function render() {
     <div class="card"><b style="font-size:13px">📅 Iespēlēšanās pa dienām</b>
       ${minsDay.length ? minsDay.map(([d, m]) => `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">
         <span style="font-size:12px;width:92px">${d.slice(5)}</span>
-        <div style="flex:1;height:12px;background:#f5f5f4;border-radius:6px;overflow:hidden"><div style="width:${Math.min(100, m/3)}%;height:100%;background:#0ea5e9"></div></div>
+        <div style="flex:1;height:12px;background:#2a2c33;border-radius:6px;overflow:hidden"><div style="width:${Math.min(100, m/3)}%;height:100%;background:#0ea5e9"></div></div>
         <span style="font-size:12px;color:#78716c;width:70px;text-align:right">${Math.round(m)} min</span>
       </div>`).join("") : "<p class='txt' style='margin-top:8px'>Vēl nav 🎡 ierakstu ar minūtēm.</p>"}
       <div class="sub" style="font-size:11px;margin-top:6px">Pēdējās 14 dienas ar datiem. Sāc piepildīt — tā redzēsi savu spēlēšanas ritmu.</div>
@@ -1985,11 +1989,11 @@ function render() {
         </div>
         <div class="sub" style="font-size:11px;margin-top:6px">Rāda ${libFiltered().length} no ${reeds.length} mēlēm</div>
       </div>
-      ${cmp.a || cmp.b ? `<div class="card" style="background:#eff6ff;border-color:#93c5fd">
+      ${cmp.a || cmp.b ? `<div class="card" style="background:#172337;border-color:#1e3a5f">
         <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:14px">⚖️ Salīdzināt</b><button class="chip" onclick="cmpClear()">✕ notīrīt</button></div>
         <div class="chips" style="margin-top:6px">
-          <span class="mchip" style="border-color:#93c5fd;background:#dbeafe">${cmp.a ? `A: <b>${esc(cmp.a)}</b>` : "A: —"}</span>
-          <span class="mchip" style="border-color:#fed7aa;background:#ffedd5">${cmp.b ? `B: <b>${esc(cmp.b)}</b>` : "B: —"}</span>
+          <span class="mchip" style="border-color:#1e3a5f;background:#172337;color:#93c5fd">${cmp.a ? `A: <b>${esc(cmp.a)}</b>` : "A: —"}</span>
+          <span class="mchip" style="border-color:#78350f;background:#2b1f0a;color:#fbbf24">${cmp.b ? `B: <b>${esc(cmp.b)}</b>` : "B: —"}</span>
         </div>
         ${(cmp.a && cmp.b) ? (() => { const ra = reeds.find(x => x.reed_id === cmp.a), rb = reeds.find(x => x.reed_id === cmp.b); return (ra && rb) ? profileCompare(ra, rb) : ""; })() : `<div class="sub" style="font-size:11px;margin-top:6px">Izvēlies otru mēli ar ⚖️ uz kartītes.</div>`}
       </div>` : `<div class="sub" style="font-size:11px;margin:0 0 4px">💡 Spied ⚖️ uz divām mēles kartītēm, lai salīdzinātu to profilus.</div>`}
@@ -2262,7 +2266,7 @@ function render() {
         `;
       })() : wiz.phase === "end" ? `
       <label style="margin-top:12px">Sesijas kopsavilkums</label>
-      ${wiz.done && wiz.done.length ? wiz.done.map(res => `<div class="entry"><div class="txt">${esc(res.t)} <b style="color:${res.v==="labāka"?"#15803d":res.v==="sliktāka"?"#b91c1c":"#78716c"}">→ ${esc(res.v)}</b></div></div>`).join("") : "<p class='txt'>Nekas netika izdarīts.</p>"}
+      ${wiz.done && wiz.done.length ? wiz.done.map(res => `<div class="entry"><div class="txt">${esc(res.t)} <b style="color:${res.v==="labāka"?"#4ade80":res.v==="sliktāka"?"#f87171":"#a1a1aa"}">→ ${esc(res.v)}</b></div></div>`).join("") : "<p class='txt'>Nekas netika izdarīts.</p>"}
       <div class="chips" style="margin-top:10px">
         <button class="chip" onclick="wizLogRest()">🌙 Pietiek šodien — atpūsties līdz rītdienai</button>
         ${r && r.status !== "nolietota" ? `<button class="chip" style="color:#f87171" onclick="wizRip()">💀 RIP — atslēgt mēli</button>` : ""}
@@ -2468,10 +2472,11 @@ function saveEdit() {
 }
 function saveSettings() {
   const t = document.getElementById("cfg-token").value.trim();
-  if (t !== cfg.token) { cfg.tokenSetAt = new Date().toISOString(); cfg.tokenExp = ""; }
+  const oldExp = cfg.tokenExp || "", tokChanged = t !== cfg.token;
+  if (tokChanged) { cfg.tokenSetAt = new Date().toISOString(); cfg.tokenExp = ""; }
   cfg.token = t;
   const expEl = document.getElementById("cfg-tokenexp");
-  if (expEl && expEl.value !== (cfg.tokenExp || "")) { cfg.tokenExp = expEl.value || ""; }
+  if (expEl && (!tokChanged || expEl.value !== oldExp)) { cfg.tokenExp = expEl.value || ""; }
   cfg.repo = document.getElementById("cfg-repo").value.trim();
   cfg.dir = document.getElementById("cfg-dir").value.trim();
   cfg.branch = document.getElementById("cfg-branch").value.trim();
@@ -2516,4 +2521,3 @@ render();
 </script>
 </body>
 </html>
-

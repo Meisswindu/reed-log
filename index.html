@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v84</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v85</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -121,6 +121,14 @@ const METODES = ["Mateo","vārīšana"];
 const DIEGI = ["līme","bišu vasks","abu (līme + vasks)"];
 const STATUSES = ["testēšanā","aktīva","rezerve","salauzta","nolietota"];
 const MM_POINTS = ["T","2","4","8","12","16","20","24","L"];
+// 🔧 intervention tags (used by the "Kas strādā?" statistics)
+const TAGS = [
+  ["w1_round","1. drāts apaļāks"],["w1_flat","1. drāts plakanāks"],["w2_round","2. drāts apaļāks"],["w2_flat","2. drāts plakanāks"],
+  ["w_tight","drāts pievilkts"],["w_loose","drāts atlaists"],["pinch","pinch (saspiests)"],["clip","apgriezts (clip)"],
+  ["s_tip","kasīts: tips"],["s_wings","kasīts: wings"],["s_channels","kasīts: channels"],["s_rails","kasīts: rails"],
+  ["s_heart","kasīts: heart"],["s_back","kasīts: back"],["s_all","kasīts: visur vienmērīgi"],["sand","slīpēts (smilšpapīrs)"],["other","cits"]
+];
+const TAG_LABEL = Object.fromEntries(TAGS);
 const normPoint = (p) => String(p).toLowerCase().replace(/mm/g,"").replace("beigas","l").replace("tip","t").trim();
 
 // ---------------- data ----------------
@@ -228,7 +236,7 @@ function reedToMarkdown(r) {
   const measHist = (r.meas_log || []).map(h => `${h.stamp}: ${h.changes.map(c => `${c.point} ${c.side === "left" ? "1. puse" : "2. puse"} ${c.from}→${c.to}`).join("; ")}`).join("\n");
   const eHist = (r.e_log || []).map(h => `${h.stamp}: E ${h.from} → ${h.to}`).join("\n");
   const fHist = (r.field_log || []).map(h => `${h.stamp}: ${h.changes.map(c => `${c.k} ${c.from}→${c.to}`).join("; ")}`).join("\n");
-  const log = r.log.map(e => `${e.stamp}\n\n${e.rating ? `**Reitings: ${e.rating}/10**\n\n` : ""}${e.text}`).join("\n\n");
+  const log = r.log.map(e => `${e.stamp}\n\n${e.rating ? `**Reitings: ${e.rating}/10**\n\n` : ""}${e.tag && TAG_LABEL[e.tag] ? `**Darbība: ${e.tag} — ${TAG_LABEL[e.tag]}**\n\n` : ""}${e.text}`).join("\n\n");
   const comments = (r.comments || []).map(c => `${c.stamp} — ${c.text}`).join("\n");
   return fm + "\n## Mērījumi \n" + meas + (measHist || fHist ? "\n### Vēsture\n" + [measHist, fHist].filter(Boolean).join("\n") + "\n" : "") + "\n## Testēšana \n" + (eHist ? "\n" + eHist + "\n" : "") + "\n## Piezīmes \n" + (comments ? "\n" + comments + "\n" : "") + "\n## Log\n" + (log ? "\n" + log + "\n" : "");
 }
@@ -510,6 +518,45 @@ function cmpAvgAt(r, p) {
   if (!row) return null;
   const vals = [row.left, row.right].map(Number).filter(v => !isNaN(v));
   return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+}
+// 🎯 live "distance from your recipe": quartiles of YOUR reeds rated ≥6 (average of both sides), per measuring point
+function quantile(sorted, q) { const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
+function recipeRef(excludeId) {
+  const good = reeds.filter(r => r.reed_id !== excludeId && parseInt(r.reitings_tagad) >= 6);
+  const out = {};
+  MM_POINTS.forEach(p => {
+    const v = good.map(r => cmpAvgAt(r, p)).filter(x => x !== null).sort((a, b) => a - b);
+    if (v.length >= 4) out[p] = { n: v.length, q1: quantile(v, 0.25), med: quantile(v, 0.5), q3: quantile(v, 0.75) };
+  });
+  return out;
+}
+const ptLabel = p => p === "T" ? "tips" : (p === "L" ? "L" : p + "mm");
+function recipeReadoutHtml(r) {
+  const ref = recipeRef(r.reed_id);
+  const nRef = Object.keys(ref).length;
+  const wrap = inner => `<div style="margin:10px 0 4px">${inner}</div>`;
+  if (!nRef) return wrap(`<div class="sub" style="font-size:11px">🎯 Recepte parādīsies, kad būs vismaz 4 mēles ar reitingu ≥6 un mērījumiem.</div>`);
+  const pts = MM_POINTS.filter(p => ref[p] && cmpAvgAt(r, p) !== null);
+  if (!pts.length) return wrap(`<div class="sub" style="font-size:11px">🎯 Ieraksti mērījumus — te redzēsi, cik tālu esi no savas receptes.</div>`);
+  const rows = pts.map(p => {
+    const v = Math.round(cmpAvgAt(r, p) * 10) / 10, f = ref[p], d = Math.round((v - f.med) * 10) / 10;
+    const iqr = f.q3 - f.q1;
+    const inBand = v >= f.q1 && v <= f.q3;
+    const far = !inBand && Math.abs(v - f.med) > Math.max(5, iqr);
+    const col = inBand ? ["#0d2b1d", "#14532d", "#4ade80"] : (far ? ["#2f1414", "#7f1d1d", "#f87171"] : ["#2b1f0a", "#78350f", "#fbbf24"]);
+    return { p, v, d, inBand, far, chip: `<span style="font-size:12px;background:${col[0]};border:1px solid ${col[1]};color:${col[2]};border-radius:999px;padding:3px 9px;margin:2px 4px 2px 0;display:inline-block">${ptLabel(p)} <b>${v}</b> <span style="opacity:.85">(${d >= 0 ? "+" : ""}${d})</span></span>` };
+  });
+  const off = rows.filter(x => !x.inBand).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2);
+  const summary = off.length ? "Tālāk no receptes: " + off.map(x => `${ptLabel(x.p)} ${x.d > 0 ? "biezāks" : "plānāks"} (${x.d > 0 ? "+" : ""}${x.d})`).join(" · ") : "✅ Viss tavā receptes joslā.";
+  const maxN = Math.max(...Object.values(ref).map(x => x.n));
+  return wrap(`<b style="font-size:12px">🎯 Pret tavu recepti</b> <span class="sub" style="font-size:10px">(tavas ${maxN} mēles ar reitingu ≥6 · skaitlis iekavās = starpība no mediānas · zaļš = joslā, dzeltens = ārpus, sarkans = tālu)</span>
+    <div style="margin-top:4px">${rows.map(x => x.chip).join("")}</div>
+    <div class="sub" style="font-size:11px;margin-top:2px">${summary}</div>`);
+}
+function updRecipe() {
+  const el = document.getElementById("recipe-live"); if (!el) return;
+  const r = view === "new" ? newForm : reeds.find(x => x.reed_id === editTarget);
+  if (r) el.innerHTML = recipeReadoutHtml(r);
 }
 function profileCompare(a, b) {
   const union = MM_POINTS.filter(p => [a, b].some(r => (r.m || []).some(x => normPoint(x.point) === normPoint(p))));
@@ -1068,7 +1115,10 @@ function parseReedMarkdown(text, fallbackId) {
     let rating = null;
     const rm = rest.match(/\*\*Reitings:\s*(\d+)\/10\*\*/);
     if (rm) { rating = parseInt(rm[1],10); rest = rest.replace(rm[0],"").trim(); }
-    if (stamp) log.push({ stamp, rating, text: rest });
+    let tag = "";
+    const tm = rest.match(/\*\*Darbība:\s*(\w+)[^*]*\*\*/);
+    if (tm) { tag = tm[1]; rest = rest.replace(tm[0],"").trim(); }
+    if (stamp) log.push(tag ? { stamp, rating, text: rest, tag } : { stamp, rating, text: rest });
   }
   const measAll = (body.split(/## Mērījumi\s*\n/)[1] || "").split(/\n## /)[0];
   const measSec = measAll.split(/### Vēsture/)[0];
@@ -1137,6 +1187,50 @@ function libFiltered() {
   });
 }
 let quickRating = 0;
+let logTag = "", logDraft = "", editTag = "";
+function tagChips(varName, cur, extra) {
+  return `<div class="chips">${TAGS.map(([k, l]) => `<button class="chip ${cur === k ? "on" : ""}" style="font-size:12px;padding:4px 10px" onclick="${varName}=${varName}==='${k}'?'':'${k}';${extra || ""}render()">${l}</button>`).join("")}</div>`;
+}
+function tagPill(e) { return e.tag && TAG_LABEL[e.tag] ? `<span class="mchip" style="cursor:default;margin-left:4px">🔧 ${esc(TAG_LABEL[e.tag])}</span>` : ""; }
+// rating on a tagged entry = rating AFTER the action; "before" = the previous rating (or reitings_sākumā)
+function ratingNum(x) { const n = parseFloat(x); return isNaN(n) ? null : n; }
+function interventionDeltas() {
+  const out = [];
+  for (const r of reeds) {
+    const log = (r.log || []).slice().sort((a, b) => String(a.stamp).localeCompare(String(b.stamp)));
+    let prev = ratingNum(r.reitings_sākumā);
+    for (let i = 0; i < log.length; i++) {
+      const e = log[i];
+      if (e.tag && TAG_LABEL[e.tag]) {
+        let after = ratingNum(e.rating);
+        if (after === null) for (let j = i + 1; j < log.length; j++) { const x = ratingNum(log[j].rating); if (x !== null) { after = x; break; } }
+        if (prev !== null && after !== null) out.push({ tag: e.tag, delta: after - prev, id: r.reed_id, stamp: e.stamp, before: prev, after });
+      }
+      if (ratingNum(e.rating) !== null) prev = ratingNum(e.rating);
+    }
+  }
+  return out;
+}
+function interventionCardHtml() {
+  const ev = interventionDeltas();
+  const tagged = reeds.reduce((s, r) => s + (r.log || []).filter(e => e.tag).length, 0);
+  const head = `<b style="font-size:13px">🔬 Kas strādā? (darbība → reitinga izmaiņa)</b>`;
+  if (!ev.length) return `<div class="card">${head}<p class="txt" style="margin-top:8px">Vēl nav iezīmētu darbību ar reitingiem${tagged ? ` (${tagged} iezīmētas, bet trūkst reitinga pirms/pēc)` : ""}. Log vai ✏️ skatā izvēlies <b>Darbību</b> pie ieraksta un norādi reitingu <i>pēc</i> tās.</p></div>`;
+  const by = {};
+  ev.forEach(x => (by[x.tag] = by[x.tag] || []).push(x.delta));
+  const rows = Object.entries(by).map(([k, arr]) => ({ k, n: arr.length, avg: arr.reduce((a, b) => a + b, 0) / arr.length, up: arr.filter(d => d > 0).length, same: arr.filter(d => d === 0).length, down: arr.filter(d => d < 0).length }))
+    .sort((a, b) => b.n - a.n || Math.abs(b.avg) - Math.abs(a.avg));
+  const fmt1 = v => (v >= 0 ? "+" : "") + (Math.round(v * 10) / 10);
+  return `<div class="card">${head}
+    <div class="sub" style="font-size:11px;margin:2px 0 6px">${ev.length} novērojumi · reitings pēc darbības mīnus iepriekšējais reitings</div>
+    ${rows.map(g => { const w = Math.min(50, Math.abs(g.avg) / 3 * 50); const col = g.avg > 0 ? "#4ade80" : (g.avg < 0 ? "#f87171" : "#a1a1aa"); return `<div style="margin-top:8px">
+      <div style="display:flex;justify-content:space-between;font-size:12px"><span><b>${esc(TAG_LABEL[g.k])}</b> <span class="sub" style="font-size:10px">n=${g.n}${g.n < 5 ? " · vēl par maz" : ""}</span></span><b style="color:${col}">${fmt1(g.avg)}</b></div>
+      <div style="position:relative;height:8px;background:#2a2c33;border-radius:4px;margin-top:3px"><div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#6e6f76"></div><div style="position:absolute;top:0;bottom:0;${g.avg >= 0 ? "left:50%" : `right:50%`};width:${w}%;background:${col};border-radius:4px"></div></div>
+      <div class="sub" style="font-size:10px;margin-top:2px">↑ ${g.up} · = ${g.same} · ↓ ${g.down}</div></div>`; }).join("")}
+    <div class="sub" style="font-size:11px;margin-top:10px">Uzmanīgi ar secinājumiem: kamēr n &lt; 5, tas ir tikai mājiens. Reitings mainās arī pats no sevis (iespēlēšanās, mitrums, diena), tāpēc skaties uz daudziem novērojumiem un uz to, cik reizes izmaiņa bija uz augšu, nevis uz vienu labu reizi.</div>
+  </div>`;
+}
+
 let logTarget = reeds.length ? reeds[0].reed_id : "";
 let newForm = null;
 let editTarget = null;
@@ -1717,6 +1811,7 @@ function wizRip() {
 
 function saveLog() {
   const txt = document.getElementById("logtext").value.trim();
+  const autoTag = wireSel.action === "pievilka" ? "w_tight" : (wireSel.action === "atlaiza" ? "w_loose" : "");
   const wtxt = wireText();
   const combined = [wtxt, txt].filter(Boolean).join(" ");
   if (!quickRating && !combined) return;
@@ -1724,7 +1819,9 @@ function saveLog() {
   const r = reeds.find(x => x.reed_id === logTarget);
   if (!r) { toast("Izvēlies mēli"); return; }
   const entry = { stamp: nowStamp(), rating: quickRating || null, text: combined };
+  if (logTag || autoTag) entry.tag = logTag || autoTag;
   r.log.push(entry);
+  logTag = ""; logDraft = "";
   if (quickRating) r.reitings_tagad = quickRating;
   persist();
   quickRating = 0;
@@ -1783,15 +1880,18 @@ function render() {
         <div class="chips">${["1. drāti","2. drāti","abas drātis"].map(w => `<button class="chip ${wireSel.wire===w?"on":""}" onclick="wireSel.wire='${w}';render()">${w}</button>`).join("")}</div>
         <div class="chips">${["pievilka","atlaiza","nomainīja"].map(a => `<button class="chip ${wireSel.action===a?"on":""}" onclick="wireSel.action='${a}';render()">${a}</button>`).join("")}</div>
         ${wireSel.action === "nomainīja" ? `<input value="${esc(wireTo)}" placeholder="nomainīju uz… (piem. 07 Rieger)" style="margin-bottom:4px" oninput="wireTo=this.value">` : ""}
+        <label>Darbība (nav obligāti — priekš statistikas "Kas strādā?")</label>
+        ${tagChips("logTag", logTag)}
+        ${logTag ? `<div class="note">Reitings augšā = <b>pēc</b> šīs darbības (tā tiek rēķināts, vai darbība palīdzēja).</div>` : ""}
         <label>Kas notika? (nav obligāti)</label>
-        <textarea id="logtext" rows="3" placeholder="piem. Pievilku otro drāti, mī stabils…"></textarea>
+        <textarea id="logtext" rows="3" placeholder="piem. Pievilku otro drāti, mī stabils…" oninput="logDraft=this.value">${esc(logDraft)}</textarea>
         <div class="note">Pievienos Log ar zīmogu ${nowStamp()}${quickRating ? ` · reitings_tagad → ${quickRating}/10` : ""}</div>
         <button class="primary" onclick="saveLog()">Pierakstīt</button>
       </div>
       <div class="card"><b style="font-size:13px">Pēdējie ieraksti</b>
         ${reeds.flatMap(r => r.log.map(e => ({...e, id:r.reed_id, age:reedAge(r, e.stamp)}))).sort((a,b)=>b.stamp.localeCompare(a.stamp)).slice(0,6).map(e => `
           <div class="entry"><div class="stamp"><span>${esc(e.id)}</span><span>${esc(e.stamp)}${e.age !== null && e.age !== undefined ? ` · diena ${e.age + 1}` : ""}</span></div>
-          ${e.rating ? `<span class="star">★ ${e.rating}/10</span>` : ""}<div class="txt">${esc(e.text)}</div></div>`).join("") || "<p class='txt'>Vēl nav ierakstu.</p>"}
+          ${e.rating ? `<span class="star">★ ${e.rating}/10</span>` : ""}${tagPill(e)}<div class="txt">${esc(e.text)}</div></div>`).join("") || "<p class='txt'>Vēl nav ierakstu.</p>"}
       </div>`;
   }
 
@@ -1845,6 +1945,7 @@ function render() {
             <input style="height:32px" inputmode="decimal" type="text" placeholder="bez" value="${esc(row.right)}" oninput="updM('${p}','right',this.value)"></div>`;
           }).join("")}
         </details>
+        <div id="recipe-live">${recipeReadoutHtml(f)}</div>
         <label>Piezīme par izgatavošanu (nav obligāti)</label>
         <textarea id="newformcomment" rows="3" placeholder="piem. Vārījot koks mazliet sprakstēja, wire 1 gāja saspringti, sajūtas par mēli taisot…" oninput="newForm.comments = this.value.trim() ? [{stamp: nowStamp(), text: this.value}] : []; updPrev()"></textarea>
         <button class="primary" onclick="saveReed()" ${f.reed_id==="…"?"disabled":""}>Izveidot ${esc(f.reed_id)}.md</button>
@@ -1943,6 +2044,7 @@ function render() {
       </div>` : "").join("") || "<p class='txt'>Vēl nav datu.</p>"}
       <div class="sub" style="font-size:11px;margin-top:6px">Reitings tagad, tikai mēles ar reitingu. n = mēļu skaits grupā.</div>
     </div>
+    ${interventionCardHtml()}
     <div class="card"><b style="font-size:13px">🎯 E nestabilitāte laika gaitā</b>
       ${eTraj.length ? eTraj.map(t => `<div style="margin-top:8px">
         <b style="font-size:12px">${esc(t.id)}</b>
@@ -2071,6 +2173,7 @@ function render() {
             <input style="height:36px" inputmode="decimal" type="text" placeholder="bez" value="${esc(row.right)}" oninput="editM('${p}','right',this.value)">
           </div>`;
         }).join("")}
+        <div id="recipe-live">${recipeReadoutHtml(r)}</div>
         ${profilePlot(r)}
         ${blade3D(r)}
         ${(r.meas_log || []).length ? `
@@ -2130,12 +2233,14 @@ function render() {
       <div class="card">
         <b style="font-size:14px">📝 Log <span class="sub" style="font-size:11px">(${r.log.length} ieraksti)</span></b>
         <label style="margin-top:10px">Jauns ieraksts</label>
-        <textarea id="editlog" rows="2" placeholder="kas notika ar šo mēli…" oninput="editDraft=this.value">${esc(editDraft)}</textarea>
-        <label style="margin-top:8px">Reitings tagad (1–10) <span class="sub" style="font-size:10px">— pievienojas ierakstam un atjauno reitings_tagad</span></label>
+        <label style="margin-top:8px">Darbība <span class="sub" style="font-size:10px">(nav obligāti — priekš "Kas strādā?")</span></label>
+        ${tagChips("editTag", editTag)}
+        <textarea id="editlog" rows="2" placeholder="kas notika ar šo mēli…" oninput="editDraft=this.value" style="margin-top:8px">${esc(editDraft)}</textarea>
+        <label style="margin-top:8px">Reitings tagad (1–10) <span class="sub" style="font-size:10px">— pievienojas ierakstam un atjauno reitings_tagad (ja izvēlēta darbība: reitings <b>pēc</b> tās)</span></label>
         <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${entryRating===n?"on":""}" onclick="entryRating=entryRating===${n}?0:${n};render()">${n}</button>`).join("")}</div>
         <button class="chip" style="margin-top:6px" onclick="addEntryToReed()">+ Pievienot ierakstu</button>
         <div style="margin-top:10px">
-        ${r.log.slice().sort((a,b) => String(b.stamp).localeCompare(String(a.stamp))).map((e,i) => { const age = reedAge(r, e.stamp); return `<div class="entry"><div class="stamp"><span>${esc(e.stamp)}${age !== null ? ` · diena ${age + 1}` : ""}</span><button class="chip" style="padding:0 8px;font-size:11px;color:#f87171" onclick="delEntry(${r.log.indexOf(e)})">dzēst</button></div>${e.rating ? `<span class="star">★ ${e.rating}/10</span>` : ""}<div class="txt">${esc(e.text)}</div></div>`; }).join("") || "<p class='txt'>Vēl nav ierakstu.</p>"}
+        ${r.log.slice().sort((a,b) => String(b.stamp).localeCompare(String(a.stamp))).map((e,i) => { const age = reedAge(r, e.stamp); return `<div class="entry"><div class="stamp"><span>${esc(e.stamp)}${age !== null ? ` · diena ${age + 1}` : ""}</span><button class="chip" style="padding:0 8px;font-size:11px;color:#f87171" onclick="delEntry(${r.log.indexOf(e)})">dzēst</button></div>${e.rating ? `<span class="star">★ ${e.rating}/10</span>` : ""}${tagPill(e)}<div class="txt">${esc(e.text)}</div></div>`; }).join("") || "<p class='txt'>Vēl nav ierakstu.</p>"}
         </div>
       </div>`;
   }
@@ -2318,6 +2423,7 @@ function updM(point, side, val) {
   row[side] = val;
   if (!row.left && !row.right) f.m = f.m.filter(x => normPoint(x.point) !== normPoint(point));
   document.getElementById("prev").textContent = reedToMarkdown(f);
+  updRecipe();
 }
 
 function saveToken() {
@@ -2361,7 +2467,7 @@ function editM(point, side, val) {
   row.point = point;
   row[side] = val;
   if (!row.left && !row.right) r.m = r.m.filter(x => normPoint(x.point) !== normPoint(point));
-  persist();
+  persist(); updRecipe();
 }function setE(v) { const r = reeds.find(x => x.reed_id === editTarget); if (!r) return; r.e_nestabila = String(r.e_nestabila) === v ? "" : v; if (r.e_nestabila !== "jā") r.e_pakape = ""; persist(); render(); }
 function setEpak(n) { const r = reeds.find(x => x.reed_id === editTarget); if (!r) return; r.e_pakape = String(r.e_pakape) === String(n) ? "" : n; persist(); render(); }
 function setNewE(v) { newForm.e_nestabila = String(newForm.e_nestabila) === v ? "" : v; if (newForm.e_nestabila !== "jā") newForm.e_pakape = ""; render(); }
@@ -2387,9 +2493,11 @@ function addEntryToReed() {
   if (!t) { toast("✍️ Ieraksti tekstu…"); return; }
   if (!entryRating) { toast("⭐ Ievērtē mēli 1–10 — reitings ir svarīgs datam!"); return; }
   const r = reeds.find(x => x.reed_id === editTarget);
-  r.log.push({ stamp: nowStamp(), rating: entryRating, text: t });
+  const ent = { stamp: nowStamp(), rating: entryRating, text: t };
+  if (editTag) ent.tag = editTag;
+  r.log.push(ent);
   r.reitings_tagad = entryRating;
-  editDraft = ""; entryRating = 0;
+  editDraft = ""; entryRating = 0; editTag = "";
   persist(); render(); toast("Ieraksts pievienots ✓");
   pushToGithub(r, "atjaunināts");
 }
@@ -2409,7 +2517,7 @@ function delComment(i) {
   r.comments.splice(i, 1); persist(); render();
 }
 function enterEdit(id) {
-  editTarget = id; editDraft = "";
+  editTarget = id; editDraft = ""; editTag = "";
   const r = reeds.find(x => x.reed_id === id);
   editBaseline = r ? JSON.parse(JSON.stringify(r.m)) : [];
   editBaselineE = r ? { nest: r.e_nestabila, pak: r.e_pakape } : {};

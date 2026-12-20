@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v85</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v86</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1357,7 +1357,7 @@ async function pushToGithub(r, what) {
 }
 
 function go(v) {
-  if (v === "new") startNew();
+  if (v === "new" && !newForm) startNew(); // keep a half-filled draft; fresh form only after a save
   view = v; render();
 }
 
@@ -1423,7 +1423,7 @@ function saveReed() {
   newForm.tube_length_start = newForm.tube_length;
   newForm.blade_length_start = newForm.blade_length;
   reeds.push(newForm); persist();
-  const saved = newForm;
+  const saved = newForm; newForm = null; // next "+ Jauna" starts a fresh form
   toast(`Izveidots ${saved.reed_id} ✓`);
   if (saved.comments && saved.comments.length) toast("💬 Izgatavošanas piezīme saglabāta ✓");
   view = "library"; render();
@@ -1927,11 +1927,8 @@ function render() {
         <div class="chips">${METODES.map(mm => `<button class="chip ${f.metode===mm?"on":""}" onclick="newForm.metode='${mm}';render()">${mm}</button>`).join("")}</div>
         <label>diegs — ar ko līmēts (rezonances tests)</label>
         <div class="chips">${DIEGI.map(d => `<button class="chip ${f.diegs===d?"on":""}" onclick="newForm.diegs='${d}';render()">${d}</button>`).join("")}</div>
-        <label>Vai E ir nestabils?</label>
-        <div class="chips">${["jā","nē"].map(v => `<button class="chip ${f.e_nestabila===v?"on":""}" onclick="setNewE('${v}')">${v}</button>`).join("")}</div>
-        ${f.e_nestabila === "jā" ? `
-        <label>Cik nestabils? (1–10)</label>
-        <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${String(f.e_pakape)===String(n)?"on":""}" onclick="setNewEpak(${n})">${n}</button>`).join("")}</div>` : ""}
+        <label>E stabilitāte <span class="sub" style="font-size:10px">0 = stabila · 1–10 = nestabilitātes pakāpe · 0–2 pieņemama zona</span></label>
+        <div class="rate">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button class="${eSelOf(f)===String(n)?"on":""}" onclick="setNewEpakUI(${n})">${n}</button>`).join("")}</div>
         <label>status</label>
         <div class="chips">${STATUSES.map(s => `<button class="chip ${f.status===s?"on":""}" onclick="newForm.status='${s}';render()">${s}</button>`).join("")}</div>
         <label>reitings_sākumā (1–10)</label>
@@ -2150,11 +2147,8 @@ function render() {
 
       <div class="card">
         <b style="font-size:14px">🎵 E stabilitāte</b>
-        <label style="margin-top:10px">Vai E ir nestabils?</label>
-        <div class="chips">${["jā","nē"].map(v => `<button class="chip ${r.e_nestabila===v?"on":""}" onclick="setE('${v}')">${v}</button>`).join("")}</div>
-        ${r.e_nestabila === "jā" ? `
-        <label>Cik nestabils? (1–10)</label>
-        <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${String(r.e_pakape)===String(n)?"on":""}" onclick="setEpak(${n})">${n}</button>`).join("")}</div>` : ""}
+        <label style="margin-top:10px">E stabilitāte <span class="sub" style="font-size:10px">0 = stabila · 1–10 = nestabilitātes pakāpe · 0–2 pieņemama zona</span></label>
+        <div class="rate">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button class="${eSelOf(r)===String(n)?"on":""}" onclick="setEpakUI(${n})">${n}</button>`).join("")}</div>
         ${(r.e_log || []).length ? `
         <div style="margin-top:12px;border-top:1px solid #232429;padding-top:8px">
           <label>📈 E vēsture</label>
@@ -2468,10 +2462,15 @@ function editM(point, side, val) {
   row[side] = val;
   if (!row.left && !row.right) r.m = r.m.filter(x => normPoint(x.point) !== normPoint(point));
   persist(); updRecipe();
-}function setE(v) { const r = reeds.find(x => x.reed_id === editTarget); if (!r) return; r.e_nestabila = String(r.e_nestabila) === v ? "" : v; if (r.e_nestabila !== "jā") r.e_pakape = ""; persist(); render(); }
-function setEpak(n) { const r = reeds.find(x => x.reed_id === editTarget); if (!r) return; r.e_pakape = String(r.e_pakape) === String(n) ? "" : n; persist(); render(); }
-function setNewE(v) { newForm.e_nestabila = String(newForm.e_nestabila) === v ? "" : v; if (newForm.e_nestabila !== "jā") newForm.e_pakape = ""; render(); }
-function setNewEpak(n) { newForm.e_pakape = String(newForm.e_pakape) === String(n) ? "" : n; render(); }
+}function eSelOf(x) { return x.e_nestabila === "nē" ? "0" : (x.e_nestabila === "jā" ? String(x.e_pakape || "") : ""); }
+function setEpakUI(n) { const r = reeds.find(x => x.reed_id === editTarget); if (!r) return;
+  if (n === 0) { if (r.e_nestabila === "nē") { r.e_nestabila = ""; r.e_pakape = ""; } else { r.e_nestabila = "nē"; r.e_pakape = ""; } }
+  else { if (r.e_nestabila === "jā" && String(r.e_pakape) === String(n)) { r.e_nestabila = ""; r.e_pakape = ""; } else { r.e_nestabila = "jā"; r.e_pakape = n; } }
+  persist(); render(); }
+function setNewEpakUI(n) { const f = newForm; if (!f) return;
+  if (n === 0) { if (f.e_nestabila === "nē") { f.e_nestabila = ""; f.e_pakape = ""; } else { f.e_nestabila = "nē"; f.e_pakape = ""; } }
+  else { if (f.e_nestabila === "jā" && String(f.e_pakape) === String(n)) { f.e_nestabila = ""; f.e_pakape = ""; } else { f.e_nestabila = "jā"; f.e_pakape = n; } }
+  render(); }
 function editField(k, v) {
   const r = reeds.find(x => x.reed_id === editTarget);
   if (r) {

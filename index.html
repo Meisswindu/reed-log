@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v83</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v84</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -190,6 +190,8 @@ function nextReedId(manufacturer) {
   return prefix + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3,"0");
 }
 
+// values go inside double quotes in YAML frontmatter: swap inner " so the file stays parseable
+const yq = v => String(v).replace(/"/g, "'");
 function reedToMarkdown(r) {
   const fm = [
     "---","tags:","  - reed",
@@ -209,11 +211,11 @@ function reedToMarkdown(r) {
     r.wire_2 && `wire_2: ${r.wire_2}`,
     r.wire_3 && `wire_3: ${r.wire_3}`,
     r.tip_profiler_setting && `tip_profiler_setting: "${r.tip_profiler_setting}"`,
-    r.profiler && `profiler: "${r.profiler}"`,
-    r.profiler === "arundoMAX" && r.veidne && `veidne: "${r.veidne}"`,
-    r.profiler === "arundoMAX" && r.programma && `programma: "${r.programma}"`,
-    r.profiler === "arundoMAX" && r.nazes_augstums && `nazes_augstums: "${r.nazes_augstums}"`,
-    r.profiler === "arundoMAX" && r.iestatijumi && `iestatijumi: "${r.iestatijumi}"`,
+    r.profiler && `profiler: "${yq(r.profiler)}"`,
+    r.profiler === "arundoMAX" && r.veidne && `veidne: "${yq(r.veidne)}"`,
+    r.profiler === "arundoMAX" && r.programma && `programma: "${yq(r.programma)}"`,
+    r.profiler === "arundoMAX" && r.nazes_augstums && `nazes_augstums: "${yq(r.nazes_augstums)}"`,
+    r.profiler === "arundoMAX" && r.iestatijumi && `iestatijumi: "${yq(r.iestatijumi)}"`,
     `status: ${r.status}`,
     r.saistīts_ar && `saistīts_ar: "${String(r.saistīts_ar).replace(/"/g, "'")}"`,
     r.reitings_sākumā && `reitings_sākumā: "${r.reitings_sākumā}"`,
@@ -490,7 +492,7 @@ function blade3D(r) {
     <div style="font-size:10px;color:#a1a1aa;margin-top:4px">Zaļā kontūra apakšā = shaper plāksnes kontūra no augšas · velc, lai grozītu · platums = shaper kontūra (tips plats → tube šaurs) · krāsa = biezums (skala ~35–100): 🟢 ≤35 · 🟤 ~50 · 🟡 ~75 · 🔴 ≥100 · muguriņa (spine) resnāka par malām (rails) · kontūra: 🟡 asimetrija 5–8 · 🔴 ≥8</div>
   </div>`;
 }
-const FIELD_LABELS = { wire_1: "1. drāts", wire_2: "2. drāts", wire_3: "3. drāts", status: "statuss", reitings_tagad: "reitings", reitings_sākumā: "reitings sākumā", metode: "metode", diegs: "diegs", tip_profiler_setting: "TP iestatījums", maker: "izgatavotājs", tube_length: "caurulītes garums", blade_length: "plāksnes garums" };
+const FIELD_LABELS = { wire_1: "1. drāts", wire_2: "2. drāts", wire_3: "3. drāts", status: "statuss", reitings_tagad: "reitings", reitings_sākumā: "reitings sākumā", metode: "metode", diegs: "diegs", tip_profiler_setting: "TP iestatījums", maker: "izgatavotājs", profiler: "profilators", veidne: "veidne", programma: "programma", nazes_augstums: "naža augstums", iestatijumi: "profilatora iestatījumi", tube_length: "caurulītes garums", blade_length: "plāksnes garums" };
 let diagReed = null; let diagSym = {}; let zoneShow = false; let zoneSel = null; let diagMode = "symptoms"; let crow = {};
 // ⚖️ compare two reed profiles (silhouette overlay + point-by-point diff)
 let cmp = { a: null, b: null };
@@ -1130,7 +1132,7 @@ function libFiltered() {
     if (libFilter.e === "nestabila" && r.e_nestabila !== "jā") return false;
     if (libFilter.e === "stabila" && r.e_nestabila === "jā") return false;
     if (!q) return true;
-    const hay = [r.reed_id, r.cane_manufacturer, r.metode, r.diegs, r.shape, r.status, r.tip_profiler_setting, r.cane_hardness, r.maker, r.tube_length, r.blade_length, r.wire_1, r.wire_2, r.wire_3, ...(r.log||[]).map(e=>e.text), ...(r.comments||[]).map(c=>c.text)].filter(Boolean).join(" ").toLowerCase();
+    const hay = [r.reed_id, r.cane_manufacturer, r.metode, r.diegs, r.shape, r.status, r.tip_profiler_setting, r.profiler, r.veidne, r.programma, r.iestatijumi, r.cane_hardness, r.maker, r.tube_length, r.blade_length, r.wire_1, r.wire_2, r.wire_3, ...(r.log||[]).map(e=>e.text), ...(r.comments||[]).map(c=>c.text)].filter(Boolean).join(" ").toLowerCase();
     return hay.includes(q);
   });
 }
@@ -1908,6 +1910,10 @@ function render() {
     const byHardness = statsByGroup("cane_hardness");
     const byCane = statsByGroup("cane_manufacturer");
     const byMaker = statsByGroup("maker");
+    reeds.forEach(r => { r._prof = r.profiler === "arundoMAX" ? "arundoMAX" : "manuāls / vecais"; });
+    const byProfiler = statsByGroup("_prof");
+    reeds.forEach(r => { delete r._prof; });
+    const byVeidne = statsByGroup("veidne");
     const eTraj = statsEOverTime();
     const minsDay = statsMinsByDay();
     const fmt = v => v == null ? "–" : (Math.round(v * 10) / 10).toString();
@@ -1927,7 +1933,7 @@ function render() {
       <div class="sub" style="font-size:11px;margin-top:6px">Sarkans &lt;5 · dzeltens 5–6 · zaļš ≥7 reitings. (Jo vairāk ierakstu, jo skaidrāk redzēsi, vai ilgāks break-in dod labāku reitingu.)</div>` : "<p class='txt' style='margin-top:8px'>Vēl nav pietiekami daudz 🎡 ierakstu ar minūtēm un reitingu.</p>"}
     </div>
     <div class="card"><b style="font-size:13px">📈 Grupu vidējie reitingi</b>
-      ${[["Izgatavotājs", byMaker], ["Metode", byMetode], ["Shape", byShape], ["Koka cietība", byHardness], ["Koka ražotājs", byCane]].map(([title, groups]) => groups.length ? `
+      ${[["Profilators", byProfiler], ["arundoMAX veidne", byVeidne], ["Izgatavotājs", byMaker], ["Metode", byMetode], ["Shape", byShape], ["Koka cietība", byHardness], ["Koka ražotājs", byCane]].map(([title, groups]) => groups.length ? `
       <div style="margin-top:10px"><b style="font-size:12px">${title}</b>
         ${groups.map(g => `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">
           <span style="font-size:12px;width:110px">${esc(g.k)} <span class="sub" style="font-size:10px">(${g.n})</span></span>
@@ -2008,7 +2014,7 @@ function render() {
               <span class="pill s-${esc(r.status)}">${esc(r.status)}</span>
             </div>
           </div>
-          <div class="chips">${[r.maker && r.maker !== "Pauls" ? "izgatavotājs: " + r.maker : "", r.cane_manufacturer, r.tube_length && "caurule " + r.tube_length + "mm", r.blade_length && "plāksne " + r.blade_length + "mm", r.metode && "metode: "+r.metode, r.diegs && "diegs: "+r.diegs, r.shape && "shape "+r.shape, r.tip_profiler_setting && "TP "+r.tip_profiler_setting, r.e_nestabila==="jā" && "E nestabils"+(r.e_pakape ? " "+r.e_pakape+"/10" : ""), [r.wire_1,r.wire_2,r.wire_3].filter(Boolean).length && "drāts: "+[r.wire_1,r.wire_2,r.wire_3].filter(Boolean).join(" · ")].filter(Boolean).map(v => `<button class="mchip" onclick="selectedMatch=reeds.find(x=>x.reed_id==='${esc(r.reed_id)}');render()">${esc(v)}</button>`).join("")}</div>
+          <div class="chips">${[r.maker && r.maker !== "Pauls" ? "izgatavotājs: " + r.maker : "", r.cane_manufacturer, r.tube_length && "caurule " + r.tube_length + "mm", r.blade_length && "plāksne " + r.blade_length + "mm", r.metode && "metode: "+r.metode, r.diegs && "diegs: "+r.diegs, r.shape && "shape "+r.shape, r.tip_profiler_setting && "TP "+r.tip_profiler_setting, r.profiler === "arundoMAX" && "⚙ arundoMAX" + (r.veidne ? " " + r.veidne : "") + (r.programma ? "/" + r.programma : ""), r.e_nestabila==="jā" && "E nestabils"+(r.e_pakape ? " "+r.e_pakape+"/10" : ""), [r.wire_1,r.wire_2,r.wire_3].filter(Boolean).length && "drāts: "+[r.wire_1,r.wire_2,r.wire_3].filter(Boolean).join(" · ")].filter(Boolean).map(v => `<button class="mchip" onclick="selectedMatch=reeds.find(x=>x.reed_id==='${esc(r.reed_id)}');render()">${esc(v)}</button>`).join("")}</div>
           <div class="txt">reitings: ${hist.map((v,i) => `<span style="${i===hist.length-1?"color:#b45309;font-weight:700":""}">${v}${i<hist.length-1?" → ":""}</span>`).join("")}${hist.length?"":"–"}${hist.length?"/10":""} ${sparkline(hist)}</div>
           ${r.log.length ? `<div class="txt" style="font-style:italic;margin-top:6px;color:#78716c">"${esc(r.log[r.log.length-1].text).slice(0,120)}"</div>` : ""}
         </div>`;
@@ -2104,6 +2110,9 @@ function render() {
           ${field("wire_3","3. drāts","6 / 6 dubultā / 7 / steel")}
           <div class="chips" style="margin-top:4px">${WIRE_OPTS[3].map(v => `<button class="chip ${r.wire_3===v?"on":""}" style="font-size:11px;padding:2px 8px" onclick="editField('wire_3','${v}');render()">${v}</button>`).join("")}</div>
           ${field("tip_profiler_setting","tip_profiler_setting","piem. 0.5")}
+          <label>profilators</label>
+          <div class="chips"><button class="chip ${r.profiler!=="arundoMAX"?"on":""}" onclick="editField('profiler','');render()">manuāls / vecais</button><button class="chip ${r.profiler==="arundoMAX"?"on":""}" onclick="editField('profiler','arundoMAX');render()">⚙ arundoMAX</button></div>
+          ${r.profiler==="arundoMAX" ? `${field("veidne","veidne (template)","FG2 / PM / THOM")}${field("programma","programma (slot)","piem. FG2-full")}${field("nazes_augstums","naža augstums (mm)","piem. 2.35")}${field("iestatijumi","iestatījumi","w/l/parabola · tip 3.0 · mid 4.0 · rounds 2 · slow")}` : ""}
           ${field("saistīts_ar","saistīts_ar","[[...]]")}
         </div>
         <button class="primary" onclick="saveEdit()">💾 Saglabāt izmaiņas</button>
@@ -2404,7 +2413,7 @@ function enterEdit(id) {
   const r = reeds.find(x => x.reed_id === id);
   editBaseline = r ? JSON.parse(JSON.stringify(r.m)) : [];
   editBaselineE = r ? { nest: r.e_nestabila, pak: r.e_pakape } : {};
-  editBaselineF = r ? { wire_1: r.wire_1 || "", wire_2: r.wire_2 || "", wire_3: r.wire_3 || "", status: r.status || "", reitings_tagad: String(r.reitings_tagad ?? ""), reitings_sākumā: String(r.reitings_sākumā ?? ""), metode: r.metode || "", diegs: r.diegs || "", tip_profiler_setting: r.tip_profiler_setting || "", maker: r.maker || "Pauls", tube_length: r.tube_length || "", blade_length: r.blade_length || "" } : {};
+  editBaselineF = r ? { wire_1: r.wire_1 || "", wire_2: r.wire_2 || "", wire_3: r.wire_3 || "", status: r.status || "", reitings_tagad: String(r.reitings_tagad ?? ""), reitings_sākumā: String(r.reitings_sākumā ?? ""), metode: r.metode || "", diegs: r.diegs || "", tip_profiler_setting: r.tip_profiler_setting || "", maker: r.maker || "Pauls", profiler: r.profiler || "", veidne: r.veidne || "", programma: r.programma || "", nazes_augstums: r.nazes_augstums || "", iestatijumi: r.iestatijumi || "", tube_length: r.tube_length || "", blade_length: r.blade_length || "" } : {};
   view = "edit"; render();
 }
 function saveEdit() {

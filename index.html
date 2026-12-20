@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="lv">
 <head>
@@ -106,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v91</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v92</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1458,6 +1457,76 @@ function go(v) {
 
 function startNew() {
   newForm = { reed_id: "…", datums: today(), shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", profiler: "", veidne: "", programma: "", nazes_augstums: "", iestatijumi: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
+  newSec = {};
+  newSrc = "";
+  const _last = recentReeds(1)[0];
+  if (_last) { applyCopy(newForm, _last); newSrc = _last.reed_id; }
+}
+
+// ---- v92: "kopēt no pēdējās mēles" — the construction is usually the same reed after reed ----
+let newSec = {};   // open/closed state of the collapsible sections (survives render())
+let newSrc = "";   // reed_id the form was pre-filled from
+// value a field had when the reed was MADE (wires get changed later; the first field_log "from" is the original)
+function startVal(r, k) {
+  const sk = k + "_start";
+  if ((k === "tube_length" || k === "blade_length") && String(r[sk] || "").trim()) return String(r[sk]).trim();
+  for (const h of (r.field_log || [])) {
+    const c = (h.changes || []).find(x => x.k === k);
+    if (c) return (c.from === "–" || c.from === "-" || c.from == null) ? "" : String(c.from);
+  }
+  return String(r[k] || "");
+}
+function recentReeds(n) {
+  return reeds.map((r, i) => ({ r, i }))
+    .sort((a, b) => String(b.r.datums || "").localeCompare(String(a.r.datums || "")) || b.i - a.i)
+    .slice(0, n).map(x => x.r);
+}
+function applyCopy(f, r) {
+  f.maker = r.maker || "Pauls";
+  f.shape = r.shape || "";
+  f.tube_length = startVal(r, "tube_length");
+  f.blade_length = startVal(r, "blade_length");
+  f.wire_1 = startVal(r, "wire_1"); f.wire_2 = startVal(r, "wire_2"); f.wire_3 = startVal(r, "wire_3");
+  f.metode = r.metode || ""; f.diegs = r.diegs || "";
+  const amax = r.profiler === "arundoMAX";
+  f.profiler = r.profiler || "";
+  f.tip_profiler_setting = amax ? "" : (r.tip_profiler_setting || "");
+  f.veidne = amax ? (r.veidne || "") : ""; f.programma = amax ? (r.programma || "") : "";
+  f.nazes_augstums = amax ? (r.nazes_augstums || "") : ""; f.iestatijumi = amax ? (r.iestatijumi || "") : "";
+  if (CANE_PREFIX[r.cane_manufacturer]) { f.cane_manufacturer = r.cane_manufacturer; f.reed_id = nextReedId(r.cane_manufacturer); }
+}
+function copyFromReed(id) {
+  const r = reeds.find(x => x.reed_id === id);
+  if (!r || !newForm) return;
+  applyCopy(newForm, r); newSrc = id; newSec = {}; render();
+}
+function clearNewForm() {
+  const f = newForm;
+  const dirty = f && ((f.m || []).length || (f.comments || []).length || String(f.reitings_sākumā || "") || String(f.cane_hardness || "").trim() || f.e_nestabila || f.saistīts_ar);
+  if (dirty && !confirm("Notīrīt visu formu (arī mērījumus un piezīmi)?")) return;
+  newForm = null; startNewBlank(); render();
+}
+function startNewBlank() {
+  startNew();
+  // blank = no copying
+  const keep = { datums: newForm.datums };
+  newForm = { reed_id: "…", datums: keep.datums, shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", profiler: "", veidne: "", programma: "", nazes_augstums: "", iestatijumi: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
+  newSrc = ""; newSec = {};
+}
+function nf(k, v) { newForm[k] = v; updPrev(); }
+// the profiler fields that do not apply are not written (and not shown)
+function prevForm(f) { return f.profiler === "arundoMAX" ? Object.assign({}, f, { tip_profiler_setting: "" }) : f; }
+function konSummary(f) {
+  const parts = [];
+  if (f.shape) parts.push("shape " + f.shape);
+  if (f.tube_length || f.blade_length) parts.push((f.tube_length || "?") + "/" + (f.blade_length || "?") + " mm");
+  const w = [f.wire_1, f.wire_2, f.wire_3].filter(Boolean).join(" · ");
+  if (w) parts.push(w);
+  if (f.profiler === "arundoMAX") parts.push("arundoMAX" + (f.veidne ? " " + f.veidne : ""));
+  else if (f.tip_profiler_setting) parts.push("TP " + f.tip_profiler_setting);
+  if (f.metode) parts.push(f.metode);
+  if (f.diegs) parts.push(f.diegs);
+  return parts.join(" · ") || "nav aizpildīts";
 }
 
 function setForm(k, v) {
@@ -1470,7 +1539,9 @@ function setForm(k, v) {
 function updPrev() {
   if (!newForm) return;
   const p = document.getElementById("prev");
-  if (p) p.textContent = reedToMarkdown(newForm);
+  if (p) p.textContent = reedToMarkdown(prevForm(newForm));
+  const ks = document.getElementById("konsum");
+  if (ks) ks.textContent = konSummary(newForm);
   const pf = document.getElementById("prevfile");
   if (pf) pf.textContent = "Priekšskatījums: " + cfg.dir + "/" + newForm.reed_id + ".md";
 }
@@ -1509,10 +1580,14 @@ function qualityGaps(r) {
   if (!(r.log || []).length) gaps.push("log ieraksti");
   return gaps;
 }
-function saveReed() {
+function saveReed(openEdit) {
   if (reeds.some(x => x.reed_id === newForm.reed_id)) { toast("⚠️ ID " + newForm.reed_id + " jau eksistē"); return; }
   const _warn = plausWarnings(newForm);
   if (_warn.length && !confirm("⚠️ Iespējamas ievades kļūdas:\n\n" + _warn.join("\n") + "\n\nSaglabāt tāpat?")) return;
+  if (!String(newForm.datums || "").trim()) newForm.datums = today();
+  // only the fields of the chosen profiler are kept (no stale values from the hidden group)
+  if (newForm.profiler === "arundoMAX") newForm.tip_profiler_setting = "";
+  else { newForm.veidne = ""; newForm.programma = ""; newForm.nazes_augstums = ""; newForm.iestatijumi = ""; }
   // a fresh reed's current rating = its starting rating (until re-rated)
   if (!String(newForm.reitings_tagad || "").trim() && String(newForm.reitings_sākumā || "").trim()) newForm.reitings_tagad = newForm.reitings_sākumā;
   newForm.tube_length_start = newForm.tube_length;
@@ -1521,7 +1596,8 @@ function saveReed() {
   const saved = newForm; newForm = null; // next "+ Jauna" starts a fresh form
   toast(`Izveidots ${saved.reed_id} ✓`);
   if (saved.comments && saved.comments.length) toast("💬 Izgatavošanas piezīme saglabāta ✓");
-  view = "library"; render();
+  newSec = {}; newSrc = "";
+  if (openEdit === true) enterEdit(saved.reed_id); else { view = "library"; render(); }
   pushToGithub(saved, "jauna mēle");
 }
 
@@ -1992,57 +2068,83 @@ function render() {
 
   else if (view === "new" && newForm) {
     const f = newForm;
+    const amax = f.profiler === "arundoMAX";
+    const konOpen = newSec.kon === undefined ? !newSrc : newSec.kon;
+    const merOpen = newSec.mer === undefined ? true : newSec.mer;
+    const cm = (f.comments && f.comments[0] && f.comments[0].text) || "";
+    const recent = recentReeds(6);
+    const secS = 'style="margin-top:12px;border-top:1px solid #2a2c33;padding-top:8px"';
+    const sumS = 'style="font-size:14px;font-weight:700;cursor:pointer"';
     app.innerHTML = `
+      ${recent.length ? `<div class="card">
+        <div class="sub" style="font-size:12px">📋 ${newSrc ? `Konstrukcija aizpildīta no <b>${esc(newSrc)}</b> — maini tikai to, kas atšķiras.` : "Tukša forma."} Kopēt no:</div>
+        <div class="chips" style="margin-top:6px">${recent.map(r => `<button class="chip ${newSrc===r.reed_id?"on":""}" onclick="copyFromReed('${esc(r.reed_id)}')">${esc(r.reed_id)}</button>`).join("")}<button class="chip ${newSrc?"":"on"}" onclick="clearNewForm()">∅ tukša</button></div>
+      </div>` : ""}
       <div class="card">
         <div class="grid2">
-          <div><label>cane_manufacturer (nosaka ID)</label>
+          <div><label>cane_manufacturer * (nosaka ID)</label>
           <select onchange="setForm('cane_manufacturer',this.value)"><option value="">izvēlies…</option>${Object.entries(CANE_PREFIX).map(([c,p]) => `<option value="${esc(c)}" ${f.cane_manufacturer===c?"selected":""}>${esc(c)} (${p})</option>`).join("")}</select></div>
-          <div><label>Izgatavotājs (kas uztaisīja)</label>
-          <input list="makerlist" value="${esc(f.maker || "Pauls")}" onchange="setForm('maker',this.value)">
-          <datalist id="makerlist">${MAKERS.map(mk => `<option value="${mk}">`).join("")}</datalist></div>
           <div><label>reed_id (auto)</label><input value="${esc(f.reed_id)}" onchange="newForm.reed_id=this.value;render()"></div>
-          <div><label>datums</label><input type="date" value="${esc(f.datums)}" onchange="newForm.datums=this.value"></div>
-          <div><label>caurulītes garums — sākuma (mm)</label><input inputmode="decimal" placeholder="piem. 27" value="${esc(f.tube_length)}" oninput="newForm.tube_length=this.value"></div>
-          <div><label>plāksnes garums — sākuma (mm)</label><input inputmode="decimal" placeholder="piem. 28" value="${esc(f.blade_length)}" oninput="newForm.blade_length=this.value"></div>
-          <div><label>shape</label><input placeholder="9" value="${esc(f.shape)}" oninput="newForm.shape=this.value"></div>
-          <div><label>cane_hardness</label><input inputmode="decimal" placeholder="piem. 10.5" value="${esc(f.cane_hardness)}" oninput="newForm.cane_hardness=this.value"></div>
-          <div><label>1. drāts</label><input placeholder="copper / 6 / 7" value="${esc(f.wire_1)}" oninput="newForm.wire_1=this.value">${wireChipsNew(1)}</div>
-          <div><label>2. drāts</label><input placeholder="6 / 7 / steel" value="${esc(f.wire_2)}" oninput="newForm.wire_2=this.value">${wireChipsNew(2)}</div>
-          <div><label>3. drāts</label><input placeholder="6 / 6 dubultā / 7 / steel" value="${esc(f.wire_3)}" oninput="newForm.wire_3=this.value">${wireChipsNew(3)}</div>
-          <div><label>tip_profiler_setting</label><input placeholder="0.5" value="${esc(f.tip_profiler_setting)}" oninput="newForm.tip_profiler_setting=this.value"></div>
-          <div><label>profilators</label><div class="chips"><button class="chip ${f.profiler!=='arundoMAX'?'on':''}" onclick="newForm.profiler='';render()">manuāls</button><button class="chip ${f.profiler==='arundoMAX'?'on':''}" onclick="newForm.profiler='arundoMAX';render()">⚙ arundoMAX</button></div></div>
-          ${f.profiler==='arundoMAX'?`
-          <div><label>veidne (template)</label><input placeholder="FG2 / PM / THOM" value="${esc(f.veidne)}" oninput="newForm.veidne=this.value"></div>
-          <div><label>programma (slot)</label><input placeholder="piem. FG2-full" value="${esc(f.programma)}" oninput="newForm.programma=this.value"></div>
-          <div><label>nazes augstums (mm)</label><input inputmode="decimal" placeholder="piem. 2.35" value="${esc(f.nazes_augstums)}" oninput="newForm.nazes_augstums=this.value"></div>
-          <div><label>iestatījumi</label><input placeholder="w/l/parabola · tip 3.0 · mid 4.0 · rounds 2 · slow" value="${esc(f.iestatijumi)}" oninput="newForm.iestatijumi=this.value"></div>`:""}
-          <div><label>saistīts_ar</label><input placeholder="[[...]]" value="${esc(f.saistīts_ar)}" oninput="newForm.saistīts_ar=this.value"></div>
+          <div><label>datums</label><input type="date" value="${esc(f.datums)}" onchange="nf('datums',this.value)"></div>
+          <div><label>cane_hardness</label><input inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="piem. 10.5" value="${esc(f.cane_hardness)}" oninput="nf('cane_hardness',this.value)"></div>
         </div>
-        <label>metode (kā taisīja blanku)</label>
-        <div class="chips">${METODES.map(mm => `<button class="chip ${f.metode===mm?"on":""}" onclick="newForm.metode='${mm}';render()">${mm}</button>`).join("")}</div>
-        <label>diegs — ar ko līmēts (rezonances tests)</label>
-        <div class="chips">${DIEGI.map(d => `<button class="chip ${f.diegs===d?"on":""}" onclick="newForm.diegs='${d}';render()">${d}</button>`).join("")}</div>
-        <label>E stabilitāte <span class="sub" style="font-size:10px">0 = stabila · 1–10 = nestabilitātes pakāpe · 0–2 pieņemama zona</span></label>
-        <div class="rate">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button class="${eSelOf(f)===String(n)?"on":""}" onclick="setNewEpakUI(${n})">${n}</button>`).join("")}</div>
-        <label>status</label>
-        <div class="chips">${STATUSES.map(s => `<button class="chip ${f.status===s?"on":""}" onclick="newForm.status='${s}';render()">${s}</button>`).join("")}</div>
-        <label>reitings_sākumā (1–10)</label>
-        <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${f.reitings_sākumā==n?"on":""}" onclick="newForm.reitings_sākumā=${n};render()">${n}</button>`).join("")}</div>
-        <label>Mērījumi (mikrometrs, T=tip, L=tube)</label>
-        <details open><summary style="font-size:12px;color:#78716c;cursor:pointer">1. puse = kurā redzams 1. drāts mezgls · 2. puse = pretējā plāksne (mezgls neredzams)</summary>
-          ${MM_POINTS.map(p => {
-            const row = f.m.find(x => normPoint(x.point) === normPoint(p)) || {left:"",right:""};
-            return `<div style="display:flex;gap:6px;margin:4px 0;align-items:center"><span style="font-size:12px;color:#78716c;width:20px">${p}</span>
-            <input style="height:32px" inputmode="decimal" type="text" placeholder="ar 1. drāti" value="${esc(row.left)}" oninput="updM('${p}','left',this.value)">
-            <input style="height:32px" inputmode="decimal" type="text" placeholder="bez" value="${esc(row.right)}" oninput="updM('${p}','right',this.value)"></div>`;
-          }).join("")}
+
+        <details class="sec" ${secS} ${konOpen?"open":""} ontoggle="newSec.kon=this.open">
+          <summary ${sumS}>⚙ Konstrukcija <span id="konsum" style="font-weight:400;font-size:11px;color:#78716c">${esc(konSummary(f))}</span></summary>
+          <div class="grid2" style="margin-top:8px">
+            <div><label>Izgatavotājs (kas uztaisīja)</label>
+            <input list="makerlist" value="${esc(f.maker || "Pauls")}" onchange="setForm('maker',this.value)">
+            <datalist id="makerlist">${MAKERS.map(mk => `<option value="${mk}">`).join("")}</datalist></div>
+            <div><label>shape</label><input placeholder="9" value="${esc(f.shape)}" oninput="nf('shape',this.value)"></div>
+            <div><label>caurulītes garums — sākuma (mm)</label><input inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="piem. 27" value="${esc(f.tube_length)}" oninput="nf('tube_length',this.value)"></div>
+            <div><label>plāksnes garums — sākuma (mm)</label><input inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="piem. 28" value="${esc(f.blade_length)}" oninput="nf('blade_length',this.value)"></div>
+            <div><label>1. drāts</label><input placeholder="copper / 6 / 7" value="${esc(f.wire_1)}" oninput="nf('wire_1',this.value)">${wireChipsNew(1)}</div>
+            <div><label>2. drāts</label><input placeholder="6 / 7 / steel" value="${esc(f.wire_2)}" oninput="nf('wire_2',this.value)">${wireChipsNew(2)}</div>
+            <div><label>3. drāts</label><input placeholder="6 / 6 dubultā / 7 / steel" value="${esc(f.wire_3)}" oninput="nf('wire_3',this.value)">${wireChipsNew(3)}</div>
+            <div><label>profilators</label><div class="chips"><button class="chip ${!amax?'on':''}" onclick="newForm.profiler='';render()">manuāls</button><button class="chip ${amax?'on':''}" onclick="newForm.profiler='arundoMAX';render()">⚙ arundoMAX</button></div></div>
+            ${amax ? `
+            <div><label>veidne (template)</label><input placeholder="FG2 / PM / THOM" value="${esc(f.veidne)}" oninput="nf('veidne',this.value)"></div>
+            <div><label>programma (slot)</label><input placeholder="piem. FG2-full" value="${esc(f.programma)}" oninput="nf('programma',this.value)"></div>
+            <div><label>nazes augstums (mm)</label><input inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="piem. 2.35" value="${esc(f.nazes_augstums)}" oninput="nf('nazes_augstums',this.value)"></div>
+            <div><label>iestatījumi</label><input placeholder="w/l/parabola · tip 3.0 · mid 4.0 · rounds 2 · slow" value="${esc(f.iestatijumi)}" oninput="nf('iestatijumi',this.value)"></div>`
+            : `<div><label>tip_profiler_setting</label><input placeholder="0.5" value="${esc(f.tip_profiler_setting)}" oninput="nf('tip_profiler_setting',this.value)"></div>`}
+            <div><label>saistīts_ar</label><input placeholder="[[...]]" value="${esc(f.saistīts_ar)}" oninput="nf('saistīts_ar',this.value)"></div>
+          </div>
+          <label>metode (kā taisīja blanku)</label>
+          <div class="chips">${METODES.map(mm => `<button class="chip ${f.metode===mm?"on":""}" onclick="newForm.metode='${mm}';render()">${mm}</button>`).join("")}</div>
+          <label>diegs — ar ko līmēts (rezonances tests)</label>
+          <div class="chips">${DIEGI.map(d => `<button class="chip ${f.diegs===d?"on":""}" onclick="newForm.diegs='${d}';render()">${d}</button>`).join("")}</div>
         </details>
-        <div id="recipe-live">${recipeReadoutHtml(f)}</div>
+
+        <div ${secS}>
+          <label style="margin-top:0">status</label>
+          <div class="chips">${STATUSES.map(s => `<button class="chip ${f.status===s?"on":""}" onclick="newForm.status='${s}';render()">${s}</button>`).join("")}</div>
+          <label>reitings_sākumā (1–10) <span class="sub" style="font-size:10px">var ielikt vēlāk</span></label>
+          <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${f.reitings_sākumā==n?"on":""}" onclick="newForm.reitings_sākumā=${n};render()">${n}</button>`).join("")}</div>
+          <label>E stabilitāte <span class="sub" style="font-size:10px">0 = stabila · 1–10 = nestabilitātes pakāpe · 0–2 pieņemama zona</span></label>
+          <div class="rate">${[0,1,2,3,4,5,6,7,8,9,10].map(n => `<button class="${eSelOf(f)===String(n)?"on":""}" onclick="setNewEpakUI(${n})">${n}</button>`).join("")}</div>
+        </div>
+
+        <details class="sec" ${secS} ${merOpen?"open":""} ontoggle="newSec.mer=this.open">
+          <summary ${sumS}>📏 Mērījumi <span style="font-weight:400;font-size:11px;color:#78716c">(mikrometrs, T=tip, L=tube · var arī vēlāk)</span></summary>
+          <div class="sub" style="font-size:12px;margin-top:6px">1. puse = kurā redzams 1. drāts mezgls · 2. puse = pretējā plāksne (mezgls neredzams)</div>
+          ${MM_POINTS.map((p, pi) => {
+            const row = f.m.find(x => normPoint(x.point) === normPoint(p)) || {left:"",right:""};
+            const lastP = pi === MM_POINTS.length - 1;
+            return `<div style="display:flex;gap:6px;margin:4px 0;align-items:center"><span style="font-size:12px;color:#78716c;width:20px">${p}</span>
+            <input style="height:32px" inputmode="decimal" enterkeyhint="next" autocomplete="off" type="text" placeholder="ar 1. drāti" value="${esc(row.left)}" oninput="updM('${p}','left',this.value)">
+            <input style="height:32px" inputmode="decimal" enterkeyhint="${lastP ? "done" : "next"}" autocomplete="off" type="text" placeholder="bez" value="${esc(row.right)}" oninput="updM('${p}','right',this.value)"></div>`;
+          }).join("")}
+          <div id="recipe-live">${recipeReadoutHtml(f)}</div>
+        </details>
+
         <label>Piezīme par izgatavošanu (nav obligāti)</label>
-        <textarea id="newformcomment" rows="3" placeholder="piem. Vārījot koks mazliet sprakstēja, wire 1 gāja saspringti, sajūtas par mēli taisot…" oninput="newForm.comments = this.value.trim() ? [{stamp: nowStamp(), text: this.value}] : []; updPrev()"></textarea>
+        <textarea id="newformcomment" rows="3" placeholder="piem. Vārījot koks mazliet sprakstēja, wire 1 gāja saspringti, sajūtas par mēli taisot…" oninput="newForm.comments = this.value.trim() ? [{stamp: nowStamp(), text: this.value}] : []; updPrev()">${esc(cm)}</textarea>
         <button class="primary" onclick="saveReed()" ${f.reed_id==="…"?"disabled":""}>Izveidot ${esc(f.reed_id)}.md</button>
+        <button class="chip" style="margin-top:8px;width:100%" onclick="saveReed(true)" ${f.reed_id==="…"?"disabled":""}>Izveidot un atvērt rediģēšanu (mērījumi, rating, E vēlāk)</button>
+        <div class="sub" style="font-size:11px;margin-top:6px">Obligāts tikai <b>cane_manufacturer</b>. Viss pārējais — arī mērījumi, reitings un E — pievienojams vēlāk.</div>
       </div>
-      <div class="card"><b id="prevfile" style="font-size:13px">Priekšskatījums: ${esc(cfg.dir)}/${esc(f.reed_id)}.md</b><pre id="prev">${esc(reedToMarkdown(f))}</pre></div>`;
+      <div class="card"><details ${newSec.prev?"open":""} ontoggle="newSec.prev=this.open"><summary style="cursor:pointer"><b id="prevfile" style="font-size:13px">Priekšskatījums: ${esc(cfg.dir)}/${esc(f.reed_id)}.md</b></summary><pre id="prev">${esc(reedToMarkdown(prevForm(f)))}</pre></details></div>`;
   }
 
   else if (view === "play") {
@@ -2258,8 +2360,8 @@ function render() {
           const row = r.m.find(x => normPoint(x.point) === normPoint(p)) || {left:"",right:""};
           return `<div style="display:flex;gap:8px;margin:6px 0;align-items:center">
             <span style="font-size:13px;color:#78716c;width:20px;text-align:center;font-weight:600">${p}</span>
-            <input style="height:36px" inputmode="decimal" type="text" placeholder="ar 1. drāti" value="${esc(row.left)}" oninput="editM('${p}','left',this.value)">
-            <input style="height:36px" inputmode="decimal" type="text" placeholder="bez" value="${esc(row.right)}" oninput="editM('${p}','right',this.value)">
+            <input style="height:36px" inputmode="decimal" enterkeyhint="next" autocomplete="off" type="text" placeholder="ar 1. drāti" value="${esc(row.left)}" oninput="editM('${p}','left',this.value)">
+            <input style="height:36px" inputmode="decimal" enterkeyhint="${p === MM_POINTS[MM_POINTS.length-1] ? "done" : "next"}" autocomplete="off" type="text" placeholder="bez" value="${esc(row.right)}" oninput="editM('${p}','right',this.value)">
           </div>`;
         }).join("")}
         <div id="recipe-live">${recipeReadoutHtml(r)}</div>
@@ -2511,7 +2613,7 @@ function updM(point, side, val) {
   row.point = point;
   row[side] = val;
   if (!row.left && !row.right) f.m = f.m.filter(x => normPoint(x.point) !== normPoint(point));
-  document.getElementById("prev").textContent = reedToMarkdown(f);
+  updPrev();
   updRecipe();
 }
 

@@ -105,7 +105,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v94</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v95</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1146,8 +1146,8 @@ async function pullFromGithub() {
     const g = out.find(g => fileKeyOf(g) === fileKeyOf(r));
     if (!g) { heal.push(r); return true; } // local-only: keep + push uz GitHub (iespējams neizdevās tokena dēļ)
     if (editStampOf(r) > editStampOf(g)) { heal.push(r); keepLocalKeys.add(fileKeyOf(g)); return true; } // local newer: patur lokālo, GitHub kopija tiek aizvietota
-    if (editStampOf(r) === editStampOf(g)) { keepLocalKeys.add(fileKeyOf(g)); return true; } // vienāds: patur lokālo, GitHub kopija neies
-    updated++; // GitHub newer: GitHub kopija aizstāj lokālo
+    if (editStampOf(r) === editStampOf(g)) { keepLocalKeys.add(fileKeyOf(g)); clearUnsynced(r.reed_id); return true; } // vienāds: patur lokālo, GitHub kopija neies
+    updated++; clearUnsynced(r.reed_id); // GitHub newer: GitHub kopija aizstāj lokālo
     return false;
   });
   reeds = [...out.filter(g => !keepLocalKeys.has(fileKeyOf(g))), ...local].sort((a,b) => a.reed_id.localeCompare(b.reed_id));
@@ -1335,9 +1335,21 @@ let playE = { nest: "", pak: 0 }; // optional E-stability from this session: "" 
 const SUB_DIMS = [["articulation", "Atsauksme (sākumi)"], ["intonation", "Intonācija"], ["tone", "Skaņa"], ["freedom", "Brīvums (resistance)"]];
 function playHarvest() { playMins = document.getElementById("playmins")?.value ?? playMins; playWhat = document.getElementById("playwhat")?.value ?? playWhat; playFeel = document.getElementById("playfeel")?.value ?? playFeel; }
 
+// v95: status changes and tag-only adjustments (no rating, no break-in text) are not playing the reed
+function isPlayEntry(e) {
+  const t = String(e.text || "").trim();
+  if (/^Statuss:/i.test(t)) return false;
+  const rated = e.rating !== null && e.rating !== undefined && String(e.rating).trim() !== "";
+  if (e.tag && !rated && !/(iespēlēšanās|break-in)/i.test(t)) return false;
+  return true;
+}
+function lastPlayStamp(r) {
+  const st = (r.log || []).filter(isPlayEntry).map(e => e.stamp).sort();
+  return st.length ? st[st.length - 1] : null;
+}
 function daysSincePlayed(r) {
-  if (!r.log || !r.log.length) return 99;
-  const last = r.log.map(e => e.stamp).sort().slice(-1)[0];
+  const last = lastPlayStamp(r);
+  if (!last) return 99;
   const days = (Date.now() - new Date(last.slice(0, 10)).getTime()) / 86400000;
   return Math.max(0, Math.round(days));
 }
@@ -1457,8 +1469,50 @@ let wireTo = "";
 
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2500); }
 function syncFail(msg) { const b = document.getElementById("syncbar"); b.textContent = "⚠️ Nav saglabāts GitHub: " + msg + " — spied šeit, lai aizvērtu"; b.style.display = "block"; }
+// v95: reeds whose last GitHub save did not (yet) succeed — survives reloads, shown on the home screen
+const UNSYNC_KEY = "reedlog_unsynced";
+let unsynced = [];
+try { unsynced = JSON.parse(localStorage.getItem(UNSYNC_KEY) || "[]"); if (!Array.isArray(unsynced)) unsynced = []; } catch (e) { unsynced = []; }
+const syncInflight = {};
+let syncBusy = false;
+function saveUnsynced() { try { localStorage.setItem(UNSYNC_KEY, JSON.stringify(unsynced)); } catch (e) {} }
+function markUnsynced(id) { if (!unsynced.includes(id)) { unsynced.push(id); saveUnsynced(); } }
+function clearUnsynced(id) { const n = unsynced.filter(x => x !== id); if (n.length !== unsynced.length) { unsynced = n; saveUnsynced(); } }
+function unsyncedList() { return unsynced.filter(id => reeds.some(r => r.reed_id === id)); }
+// re-render the home screen only (it has no inputs once a token exists) so a background save never wipes a form
+function refreshSyncUI() {
+  const st = document.getElementById("subtitle");
+  if (st) st.textContent = subtitleText();
+  if (view === "sakums" && cfg.token) render();
+}
+function subtitleText() {
+  const n = unsyncedList().length;
+  return `Fagots/Mēles/Reeds · ${reeds.length} mēles` + (cfg.token ? " · 🔗 GitHub" + (n ? ` · ⏳ ${n}` : "") : " · lokāli");
+}
+async function retrySync() {
+  if (syncBusy || !cfg.token) return;
+  syncBusy = true;
+  try {
+    for (const id of unsyncedList().slice()) {
+      const r = reeds.find(x => x.reed_id === id);
+      if (r) await pushToGithub(r, "atkārtota sūtīšana");
+    }
+    unsynced = unsynced.filter(id => reeds.some(r => r.reed_id === id)); saveUnsynced();
+  } finally { syncBusy = false; }
+  const left = unsyncedList().length;
+  toast(left ? `⏳ Vēl nav nosūtītas: ${left}` : "Viss sinhronizēts ✓");
+  refreshSyncUI();
+}
 async function pushToGithub(r, what) {
-  if (!cfg.token) return;
+  if (!cfg.token) return false;
+  const id = r.reed_id;
+  markUnsynced(id); syncInflight[id] = (syncInflight[id] || 0) + 1;
+  const settle = (ok) => {
+    syncInflight[id] = Math.max(0, (syncInflight[id] || 1) - 1);
+    if (ok) { if (!syncInflight[id]) clearUnsynced(id); } else markUnsynced(id);
+    refreshSyncUI();
+    return ok;
+  };
   const path = `${cfg.dir}/${r._file || r.reed_id + ".md"}`;
   // stale guard: if the GitHub copy is newer than the phone's, warn before overwriting
   try {
@@ -1467,12 +1521,17 @@ async function pushToGithub(r, what) {
     const remoteR = parseReedMarkdown(remote, r.reed_id);
     if (remoteR && editStampOf(remoteR) > editStampOf(r)) {
       const ok = confirm(`⚠️ GitHub kopija ${r.reed_id}.md ir JAUNĀKA par telefona kopiju.\n(Kopā ārpus telefona kāds ir labojis — piem. Obsidian vai pārlūks.)\n\nTurpināt un pārrakstīt GitHub? (OK = jā, Atcelt = nesaglabā un vispirms spied ⬇️ Ielādēt)`);
-      if (!ok) { toast("⏸️ Saglabāšana atcelta — vispirms ielādē no GitHub"); return; }
+      if (!ok) { toast("⏸️ Saglabāšana atcelta — vispirms ielādē no GitHub"); return settle(false); }
     }
   } catch (e) { /* file not on GitHub yet: normal, proceed */ }
-  commitFile(path, reedToMarkdown(r), `reed log: ${r.reed_id} ${what}`)
-    .then(() => toast("Saglabāts GitHub ✓"))
-    .catch(e => syncFail(e.message));
+  try {
+    await commitFile(path, reedToMarkdown(r), `reed log: ${r.reed_id} ${what}`);
+    toast("Saglabāts GitHub ✓");
+    return settle(true);
+  } catch (e) {
+    syncFail(e.message);
+    return settle(false);
+  }
 }
 
 function go(v) {
@@ -2044,7 +2103,7 @@ function render() {
   const tabId = { sakums:"t-sakums", log:"t-log", play:"t-play", new:"t-new", library:"t-lib", diag:"t-diag", stats:"t-stats", vednis:"t-wiz", edit:"t-lib", settings:"t-sakums" }[view] || "t-sakums";
   document.getElementById(tabId).classList.add("on");
   const app = document.getElementById("app");
-  document.getElementById("subtitle").textContent = `Fagots/Mēles/Reeds · ${reeds.length} mēles` + (cfg.token ? " · 🔗 GitHub" : " · lokāli");
+  document.getElementById("subtitle").textContent = subtitleText();
 
   if (view === "sakums") {
     const rot = rotationSorted();
@@ -2054,7 +2113,9 @@ function render() {
         <button class="pill s-${esc(r.status)}" style="flex:1;text-align:left;font-size:13px;padding:10px 12px;cursor:pointer" onclick="quickLogFor('${esc(r.reed_id)}')">${esc(rotLine(r))}</button>
         <button class="chip" style="padding:6px 12px" title="Pilna kartīte" onclick="enterEdit('${esc(r.reed_id)}')">✎</button></div>`).join("")
       + (rot.length > HOME_N + 1 ? `<button class="chip" style="margin-top:8px;width:100%" onclick="homeAll=${!homeAll};render()">${homeAll ? "▲ Rādīt tikai " + HOME_N + " ilgāk nespēlētās" : "▼ Rādīt visas " + rot.length + " (vēl " + (rot.length - HOME_N) + ")"}</button>` : "");
+    const uns = cfg.token ? unsyncedList() : [];
     app.innerHTML = `
+      ${uns.length ? `<div class="card" style="background:#2b1405;border-color:#b45309"><div style="display:flex;gap:8px;align-items:center"><span style="flex:1;font-size:13px">⏳ <b>${uns.length}</b> ${uns.length === 1 ? "mēle nav" : "mēles nav"} sinhronizētas ar GitHub<div class="sub" style="font-size:11px;margin-top:2px">${esc(uns.slice(0, 6).join(", "))}${uns.length > 6 ? "…" : ""} · saglabātas telefonā, nekas nav pazaudēts</div></span><button class="chip" ${syncBusy ? "disabled" : ""} onclick="retrySync()">${syncBusy ? "Sūta…" : "Sūtīt tagad"}</button></div></div>` : ""}
       ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:13px">Tagad rotācijā</b>
         <div class="sub" style="font-size:11px;margin-top:2px">${rot.length} mēles · ilgāk nespēlētās augšā · piespied mēli = ātrais log · ✎ = pilna kartīte</div>${rotRows}</div>`
         : `<div class="card"><b style="font-size:13px">Rotācijā nav mēļu</b><div class="sub" style="font-size:12px;margin-top:4px">Mēles ar statusu <b>testēšanā</b> vai <b>aktīva</b> parādīsies šeit.</div></div>`}
@@ -2080,7 +2141,7 @@ function render() {
       <div class="card">
         <label>Mēle</label>
         <select onchange="logTarget=this.value;render()">${rotL.length ? `<optgroup label="Rotācijā">${rotL.map(optOf).join("")}</optgroup>` : ""}${othL.length ? `<optgroup label="Pārējās">${othL.map(optOf).join("")}</optgroup>` : ""}</select>
-        ${lt ? `<div class="sub" style="font-size:12px;margin-top:4px">Pašlaik <b>${esc(lt.reitings_tagad || lt.reitings_sākumā || "–")}/10</b> · ${idleDays(lt).played ? "pēdējais ieraksts pirms " + idleDays(lt).days + " d" : "vēl nav ierakstu"}</div>` : ""}
+        ${lt ? `<div class="sub" style="font-size:12px;margin-top:4px">Pašlaik <b>${esc(lt.reitings_tagad || lt.reitings_sākumā || "–")}/10</b> · ${idleDays(lt).played ? "pēdējā spēle/vērtējums pirms " + idleDays(lt).days + " d" : "vēl nav ierakstu"}</div>` : ""}
         <label>Ātrais reitings (1–10)</label>
         <div class="rate">${Array.from({length:10},(_,i)=>i+1).map(n => `<button class="${quickRating===n?"on":""}" onclick="quickRating=quickRating===${n}?0:${n};render()">${n}</button>`).join("")}</div>
         <label>Drāts (ja mainīji)</label>
@@ -2197,7 +2258,7 @@ function render() {
       ${chosen ? `
         <div class="card" style="margin-top:14px;background:#0d2b1d;border-color:#14532d">
           <b style="font-size:13px">${esc(chosen.reed_id)} — iespēlē un ieraksti!</b>
-          <div class="sub" style="font-size:11px;margin-top:4px">Pēdējā spēle: ${chosen.log && chosen.log.length ? esc(chosen.log.map(e=>e.stamp).sort().slice(-1)[0]) : "nav vēl"} (${daysSincePlayed(chosen) >= 99 ? "nezināms" : daysSincePlayed(chosen) + " dienas atpakaļ"}) · kopā iespēlēts: ${minutesPlayed(chosen)} min · vecums: ${reedAge(chosen) !== null ? "diena " + (reedAge(chosen) + 1) : "nezināms"} · reitings tagad: ${esc(chosen.reitings_tagad || chosen.reitings_sākumā || "–")}/10</div>
+          <div class="sub" style="font-size:11px;margin-top:4px">Pēdējā spēle: ${lastPlayStamp(chosen) ? esc(lastPlayStamp(chosen)) : "nav vēl"} (${daysSincePlayed(chosen) >= 99 ? "nezināms" : daysSincePlayed(chosen) + " dienas atpakaļ"}) · kopā iespēlēts: ${minutesPlayed(chosen)} min · vecums: ${reedAge(chosen) !== null ? "diena " + (reedAge(chosen) + 1) : "nezināms"} · reitings tagad: ${esc(chosen.reitings_tagad || chosen.reitings_sākumā || "–")}/10</div>
           ${daysSincePlayed(chosen) >= 14 ? `<div class="sub" style="font-size:11px;margin-top:6px;color:#b45309">⚠️ Šī mēle nav spēlēta ${daysSincePlayed(chosen) >= 99 ? "vēl nekad" : "jau " + daysSincePlayed(chosen) + " dienas"}. Ja tā ir laba — pārcel uz <b>aktīva</b>; ja nespēj tikt — apsver <b>salauzt</b> un sākt jaunu.</div>
           <div style="display:flex;gap:6px;margin-top:6px">
             <button class="chip" onclick="quickStatus('${esc(chosen.reed_id)}','aktīva')">✅ Laba — uz aktīva</button>

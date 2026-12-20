@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="lv">
 <head>
@@ -105,7 +106,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v90</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v91</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -360,7 +361,7 @@ function profilePlot(r) {
   </div>`;
 }
 // 🧊 3D blade view — hand-rolled canvas renderer (no libraries, offline-safe)
-let v3 = { yaw: -0.7, pitch: 0.45, drag: false, lx: 0, ly: 0, zoom: 1, pts: new Map(), pd: 0, panX: 0, panY: 0, fx: null, panMode: false, pm: null };
+let v3 = { yaw: -0.7, pitch: 0.45, drag: false, lx: 0, ly: 0, zoom: 1, pts: new Map(), pd: 0, panX: 0, panY: 0, fx: null, panMode: false, pm: null, tube: true };
 let v3Reed = null;
 function v3Mix(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
 function v3Color(v) {
@@ -409,7 +410,7 @@ function draw3D() {
   { const z = st[n - 1]; sts.push({ d: distOf(n - 1), v1: z.v1, v2: z.v2, asym: sts[sts.length - 1].asym, orig: n - 1 }); }
   const m = sts.length;
   // ---- auto-fit camera (bounding sphere → whole reed always in view at any angle) ----
-  const total = BLADE + TL;
+  const total = v3.tube ? BLADE + TL : BLADE; // camera bounds: blade only when the tube is hidden
   const maxV = Math.max(...st.flatMap(s => [s.v1, s.v2]));
   const maxHW = Math.max(...sts.map(s => halfW(s.d)), halfW(BLADE) * 1.1);
   const hy = maxV / 100 * EX + gapAt(0) + 0.5;
@@ -478,6 +479,7 @@ function draw3D() {
   const smooth = u => u * u * (3 - 2 * u);
   const radiiAt = dx => { const e = smooth(Math.min(1, dx / LOFT)); return [bladeRY + (ryT - bladeRY) * e, rz0 + (rzT - rz0) * e]; };
   const ringAt = (dx, k, sc) => { const [ry, rz] = radiiAt(dx), a = k / NS * 2 * Math.PI; return [Math.cos(a) * ry * (sc || 1), Math.sin(a) * rz * (sc || 1)]; };
+  if (v3.tube) {
   for (let j = 0; j < tx.length - 1; j++) {
     for (let k = 0; k < NS; k++) {
       const [y0, z0] = ringAt(tx[j], k), [y1, z1] = ringAt(tx[j], k + 1), [Y0, Z0] = ringAt(tx[j + 1], k), [Y1, Z1] = ringAt(tx[j + 1], k + 1);
@@ -497,6 +499,7 @@ function draw3D() {
       push([proj(xT0 + off - 0.7, y0, z0), proj(xT0 + off + 0.7, y0, z0), proj(xT0 + off + 0.7, y1, z1), proj(xT0 + off - 0.7, y1, z1)], 1, wc(wt));
     }
   }
+  } // end tube
   quads.sort((a, b) => b.z - a.z);
   const Lraw = [-0.45, 0.65, 0.62], Ll = Math.hypot(...Lraw), Ldir = Lraw.map(x => x / Ll);
   const lambert = pts => { // two-sided Lambert from the projected quad's normal (view space: x right, y up, z toward viewer)
@@ -584,6 +587,7 @@ function blade3D(r) {
       <span class="chip" style="font-size:11px;padding:2px 10px" onclick="v3Reset()">🔍 100%</span>
       <span class="chip" style="font-size:11px;padding:2px 10px" onclick="v3Focus(v3BladeLen()/2,2.4)">🎯 Plāksne</span>
       <span class="chip" style="font-size:11px;padding:2px 10px" onclick="v3Focus(v3BladeLen()*0.15,4.5)">🎯 Tips</span>
+      <span class="chip ${v3.tube ? "" : "on"}" style="font-size:11px;padding:2px 10px" onclick="v3.tube=!v3.tube;render()">🚫 Caurule</span>
       <span class="sub" style="font-size:11px;margin-left:6px">biezums:</span>
       ${[1,2,3,5].map(x => `<span class="chip ${v3Ex===x?"on":""}" style="font-size:11px;padding:2px 10px" onclick="v3Ex=${x};draw3D();render()">×${x}</span>`).join("")}
     </div>

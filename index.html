@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="lv">
 <head>
@@ -101,12 +100,11 @@
     <button id="t-lib" onclick="go('library')">Bibliotēka</button>
   </div>
   <div class="tabs second">
-    <button id="t-diag" onclick="go('diag')">🩺 Diagnoze</button>
-    <button id="t-wiz" onclick="go('vednis')">🎯 Vednis</button>
+    <button id="t-fix" onclick="go('fix')">🔧 Labot</button>
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v97</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v99</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -127,7 +125,7 @@ const TAGS = [
   ["w1_round","1. drāts apaļāks"],["w1_flat","1. drāts plakanāks"],["w2_round","2. drāts apaļāks"],["w2_flat","2. drāts plakanāks"],
   ["w_tight","drāts pievilkts"],["w_loose","drāts atlaists"],["pinch","pinch (saspiests)"],["clip","apgriezts (clip)"],
   ["s_tip","kasīts: tips"],["s_wings","kasīts: wings"],["s_channels","kasīts: channels"],["s_rails","kasīts: rails"],
-  ["s_heart","kasīts: heart"],["s_back","kasīts: back"],["s_all","kasīts: visur vienmērīgi"],["sand","slīpēts (smilšpapīrs)"],["other","cits"]
+  ["s_heart","kasīts: heart"],["s_back","kasīts: back"],["s_all","kasīts: visur vienmērīgi"],["sand","slīpēts (smilšpapīrs)"],["w_swap","drāts nomainīta (uz Rieger 7)"],["other","cits"]
 ];
 const TAG_LABEL = Object.fromEntries(TAGS);
 const normPoint = (p) => String(p).toLowerCase().replace(/mm/g,"").replace("beigas","l").replace("tip","t").trim();
@@ -2104,9 +2102,150 @@ function similarity(a, b) {
   return s;
 }
 
+// ---------------- 🔧 Labot (vienkāršs labošanas režīms) — aizstāj Diagnozi + Vedni ----------------
+let fx = { reed: "", can: null, age: null, sym: null, acted: null, actedRes: null };
+const FIX_SYMPTOMS = [
+  ["stuffy", "😮‍💨 Smaga / grūti pūst"],
+  ["flat", "📉 Par zemu"],
+  ["sharp", "📈 Par augstu"],
+  ["unresp", "🥱 Neatsaucas / grūti sākumi"],
+  ["e", "🎵 E nestabils"],
+  ["weak", "🍂 Par vāju / mīksta"],
+  ["side", "⚖️ Viena puse smagāka"]
+];
+const FIX_STEPS = {
+  woodblock: { title: "Par cietu — vispirms dabū spēlējamu", note: "Mazi soļi, pārbaudi pēc katra. Vidu (heart) vēl neaiztiec — to atpakaļ nedabūsi.", acts: [
+    { l: "Tips plānāk — viegli noslīpē", amax: "Tips, 1 pass", tag: "s_tip" },
+    { l: "Sāni (channels) plānāk", amax: "Sāni, 1 pass", tag: "s_channels" },
+    { l: "Ja vēl cieta: viss gar visu, viegli vienmērīgi", amax: "Viss, 1 pass viegli", tag: "s_all" }
+  ] },
+  wait: { title: "Sveža mēle — vispirms iespēlē", note: "Jauns koks parasti pats nostabilizējas. Nekasi vēl — bieži pietiek pagaidīt.", acts: [
+    { l: "Izmērcē pilnībā, spēlē ~15 min", tag: "" },
+    { l: "Atstāj līdz rītdienai, tad pārbaudi vēlreiz", tag: "" }
+  ] },
+  stuffy: { title: "Smaga / grūti pūst", note: "Vispirms drāts (atgriezeniski), tad tikai pēc tam kasīšana.", acts: [
+    { l: "1. drāts: saspied plakanāku (atver atveri)", tag: "w1_flat" },
+    { l: "Tips plānāk — noslīpē vai 1 pass", amax: "Tips, 1 pass", tag: "s_tip" },
+    { l: "Sāni plānāk", amax: "Sāni, 1 pass", tag: "s_channels" },
+    { l: "Apgriez galu ~0.5 mm (ceļ arī toni)", tag: "clip" }
+  ] },
+  flat: { title: "Par zemu", note: "Clip ir galvenais līdzeklis; sāc ar maziem soļiem.", acts: [
+    { l: "Apgriez galu ~0.5 mm, pārbaudi toni", tag: "clip" },
+    { l: "1. drāts: pievelc / virzi uz mezglu", tag: "w_tight" }
+  ] },
+  sharp: { title: "Par augstu", note: "Parasti par stīvu — ņem no vidus/aizmugures, ne no paša gala.", acts: [
+    { l: "Vidu / aizmugure plānāk", amax: "Vidu, 1 pass", tag: "s_back" },
+    { l: "1. drāts: atver (saspied no sāniem)", tag: "w1_round" }
+  ] },
+  unresp: { title: "Neatsaucas / grūti sākumi", note: "Vispirms pārbaudi drātis (atgriezeniski).", acts: [
+    { l: "2. drāts: pievelc, ja vaļīga", tag: "w_tight" },
+    { l: "Nomaini drāti uz Rieger 7 (1. vai 2.)", tag: "w_swap" },
+    { l: "Noslīpē tipu (2000-grit, daži vilcieni)", tag: "sand" },
+    { l: "Sāni plānāk", amax: "Sāni, 1 pass", tag: "s_channels" }
+  ] },
+  e: { title: "E nestabils", note: "Ja mēle sveža — vispirms iespēlē. Bieži E nostabilizējas pats.", acts: [
+    { l: "Iespēlē un pārbaudi rīt (ja sveža)", tag: "" },
+    { l: "Nomaini drāti uz Rieger 7 (1. vai 2.)", tag: "w_swap" },
+    { l: "Līdzsvaro puses (skat. mērījumus augšā)", tag: "s_all" },
+    { l: "2. drāts: apaļāks (saspied no sāniem)", tag: "w2_round" },
+    { l: "Mazs clip ~0.5 mm, pārbaudi E", tag: "clip" }
+  ] },
+  weak: { title: "Par vāju / mīksta", note: "Nekasi — visticamāk jau par plānu. Drāts un pinch vispirms. ⚠️ Skaties pierādījumus pie soļiem.", acts: [
+    { l: "1. + 2. drāts: pievelc (atgriezeniski)", tag: "w_tight" },
+    { l: "Nomaini drāti uz Rieger 7 (1. vai 2.)", tag: "w_swap" },
+    { l: "Pinch aiz 1. drāts", tag: "pinch" },
+    { l: "Pēdējais variants: apgriez galu ~0.5 mm", tag: "clip" }
+  ] },
+  side: { title: "Viena puse smagāka", note: "Tikai ar roku — mašīna nevar tikai vienu pusi. Kasi smagāko pusi maz, pārbaudi.", acts: [
+    { l: "Kasi smagāko pusi (skat. augšā), maz, tad pārbaudi", tag: "s_all" }
+  ] }
+};
+// Pierādījumi no Paula veikto labojumu vēstures (37 mēļu piezīmes, izvērtēts 2026-12): b = labāka, w = sliktāka
+const FX_PRIORS = {
+  "Nomaini drāti uz Rieger 7 (1. vai 2.)": { b: 6, w: 0, src: "L001, L004, L005, L011, L018, L019" },
+  "2. drāts: apaļāks (saspied no sāniem)": { b: 5, w: 1, src: "L002, L004, L011, L012, L014 labāka; L023 sliktāk" },
+  "2. drāts: pievelc, ja vaļīga": { b: 4, w: 1, src: "L002, L004, L011, L012 labāka; L023 sliktāk" },
+  "1. + 2. drāts: pievelc (atgriezeniski)": { b: 4, w: 1, src: "L002, L004, L011, L012 labāka; L023 sliktāk" },
+  "1. drāts: pievelc / virzi uz mezglu": { b: 4, w: 1, src: "L002, L004, L011, L012 labāka; L023 sliktāk" },
+  "Vidu / aizmugure plānāk": { b: 4, w: 1, src: "L001, L011, L018, L019 labāka; L016 sliktāk" },
+  "Tips plānāk — noslīpē vai 1 pass": { b: 3, w: 2, src: "L020, L021, L023 labāka; L016, L022 sliktāk" },
+  "Apgriez galu ~0.5 mm, pārbaudi toni": { b: 2, w: 1, src: "L001, L012 labāka; L027 nepalīdzēja" },
+  "Mazs clip ~0.5 mm, pārbaudi E": { b: 2, w: 1, src: "L001, L012 labāka; L027 nepalīdzēja" },
+  "Pēdējais variants: apgriez galu ~0.5 mm": { b: 2, w: 1, src: "L001, L012 labāka; L027 nepalīdzēja" },
+  "Pinch aiz 1. drāts": { b: 0, w: 2, src: "L012, L013 — abas reizes pasliktināja (L013 kļuva nespēlējama)" }
+};
+function fxHist() { // skaita 🔧 Labot ierakstus no visām mēlēm — app mācās arī no jaunajiem labojumiem
+  const c = {};
+  if (!Array.isArray(reeds)) return c;
+  const labels = Object.keys(FX_PRIORS).concat(["Kasi smagāko pusi (skat. augšā), maz, tad pārbaudi","Izmērcē pilnībā, spēlē ~15 min","Atstāj līdz rītdienai, tad pārbaudi vēlreiz","Iespēlē un pārbaudi rīt (ja sveža)","Līdzsvaro puses (skat. mērījumus augšā)","Noslīpē tipu (2000-grit, daži vilcieni)","Sāni plānāk","Tips plānāk — viegli noslīpē","Ja vēl cieta: viss gar visu, viegli vienmērīgi","1. drāts: saspied plakanāku (atver atveri)","1. drāts: atver (saspied no sāniem)","Apgriez galu ~0.5 mm (ceļ arī toni)","Sāni (channels) plānāk","Viss gar visu, viegli vienmērīgi"]);
+  reeds.forEach(r => (r.log || []).forEach(e => {
+    const t = String(e.text || "");
+    if (!t.startsWith("🔧 ")) return;
+    let res = null;
+    if (/→ labāka\s*$/.test(t)) res = "b"; else if (/→ sliktāka\s*$/.test(t)) res = "w";
+    else if (/→ nemainījās\s*$/.test(t)) res = "n";
+    if (!res) return;
+    labels.forEach(lbl => { if (t.includes(lbl)) { c[lbl] = c[lbl] || { b: 0, w: 0, n: 0 }; c[lbl][res]++; } });
+  }));
+  return c;
+}
+function fxEvidence(a, hist) { // badge teksts zem soļa (vēsture + jaunie Labot rezultāti)
+  const p = FX_PRIORS[a.l], h = hist[a.l];
+  const parts = [];
+  if (p && (p.b || p.w)) parts.push(`📖 vēsture: ${p.b}× labāka${p.w ? ` · ${p.w}× sliktāka` : ""} (${p.src})`);
+  if (h && (h.b || h.w)) parts.push(`🔧 Labot: ${h.b}× labāka${h.w ? ` · ${h.w}× sliktāka` : ""}`);
+  return parts.join(" · ");
+}
+function fxTopActs(step, hist) { // "Tev jau palīdzējis": soļi ar spēcīgu personīgo pierādījumu
+  return step.acts.map((a, i) => {
+    const p = FX_PRIORS[a.l] || { b: 0, w: 0 }, h = hist[a.l] || { b: 0, w: 0 };
+    return { a, i, score: (p.b - p.w) + (h.b - h.w) * 2 };
+  }).filter(o => o.score >= 3).sort((x, y) => y.score - x.score);
+}
+function fxStepKey() {
+  if (fx.can === "no") return "woodblock";
+  if (fx.can === "yes" && fx.age === "new") return "wait";
+  if (fx.sym) return fx.sym;
+  return null;
+}
+function fxSideHint(r) {
+  const pts = ["T","2","4","8","12","16","20","L"];
+  let worst = null;
+  pts.forEach(p => {
+    const d = diffAt(r, p);
+    if (d !== null && (!worst || d > worst.d)) {
+      const row = (r.m||[]).find(x => normPoint(x.point) === normPoint(p));
+      const side = row && Number(row.left) > Number(row.right) ? "1. puse" : "2. puse";
+      worst = { p, d, side };
+    }
+  });
+  if (!worst || worst.d < 3) return "";
+  const lbl = worst.p === "T" ? "tips" : (worst.p === "L" ? "L (tube)" : worst.p + "mm");
+  return "Lielākā starpība: " + lbl + " — " + worst.side + " smagāka (" + worst.d + "). Kasi to pusi tur.";
+}
+function fxReset(keepReed) { fx = { reed: keepReed ? fx.reed : "", can: null, age: null, sym: null, acted: null, actedRes: null }; }
+function fxAct(idx, result, rating) {
+  const r = reeds.find(x => x.reed_id === fx.reed); if (!r) return;
+  const key = fxStepKey(); const step = FIX_STEPS[key]; if (!step) return;
+  const act = step.acts[idx]; if (!act) return;
+  const what = (r.profiler === "arundoMAX" && act.amax) ? ("⚙ arundoMAX: " + act.amax) : act.l;
+  let newR = r.reitings_tagad || r.reitings_sākumā || null;
+  let res = "nemainījās";
+  if (result === "better") { res = "labāka"; newR = rating; }
+  else if (result === "worse") { res = "sliktāka"; newR = rating; }
+  if (!Array.isArray(r.log)) r.log = [];
+  const entry = { stamp: nowStamp(), rating: newR ? Number(newR) : null, text: "🔧 " + what + " → " + res };
+  if (act.tag) entry.tag = act.tag;
+  r.log.push(entry);
+  if (newR) r.reitings_tagad = newR;
+  fx.acted = null; fx.actedRes = null;
+  persist(); render(); toast("Pierakstīts ✓");
+  try { pushToGithub(r, "labot"); } catch (e) {}
+}
+
 function render() {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("on"));
-  const tabId = { sakums:"t-sakums", log:"t-log", play:"t-play", new:"t-new", library:"t-lib", diag:"t-diag", stats:"t-stats", vednis:"t-wiz", edit:"t-lib", settings:"t-sakums" }[view] || "t-sakums";
+  const tabId = { sakums:"t-sakums", log:"t-log", play:"t-play", new:"t-new", library:"t-lib", fix:"t-fix", stats:"t-stats", edit:"t-lib", settings:"t-sakums" }[view] || "t-sakums";
   document.getElementById(tabId).classList.add("on");
   const app = document.getElementById("app");
   document.getElementById("subtitle").textContent = subtitleText();
@@ -2539,151 +2678,78 @@ function render() {
       </div>`;
   }
 
-  else if (view === "diag") {
-    const r = reeds.find(x => x.reed_id === diagReed);
-    const SYMPTOMS = [["stuffy","👶 Stuffy / heavy"],["flat","📉 Flat pitch"],["sharp","📈 Sharp pitch"],["unresp","🥱 Unresponsive"],["einstab","🎵 Unstable E"],["mushy","🫠 Mushy / no support"],["strong","💪 Strong"],["weak","🍂 Weak"],["freeblow","💨 Free blowing"]];
-    const CROWPAGE = `
-      <div class="chips" style="margin-top:8px">
-        <button class="chip ${diagMode==="symptoms"?"on":""}" onclick="diagMode='symptoms';render()">🩺 Symptoms</button>
-        <button class="chip ${diagMode==="crow"?"on":""}" onclick="diagMode='crow';render()">🐦 Crow test</button>
-      </div>`;
-    const sugg = diagMode === "crow" ? crowDiagnose(crow) : diagnose(r, diagSym);
-    const hasInput = diagMode === "crow" ? Object.values(crow).some(Boolean) : Object.values(diagSym).some(Boolean);
+  else if (view === "fix") {
+    const r = reeds.find(x => x.reed_id === fx.reed);
+    const key = fxStepKey();
+    const step = key ? FIX_STEPS[key] : null;
     app.innerHTML = `
     <div class="card">
-      <b style="font-size:14px">🩺 Reed diagnosis</b>
-      ${CROWPAGE}
-      ${diagMode === "crow" ? `
-      <div class="sub" style="font-size:11px;margin-top:8px">Crow = a diagnostic exam, not a symptom. Blade in mouth up to the TOP wire, loose embouchure, ~piano pressure. Three crows should emerge as pressure increases: pp (tip) → a bit more (tip+mid) → a bit more (full, ~1 octave down). Record what you observe.</div>
-      <label style="margin-top:10px">Which crow is missing?</label>
-      <div class="chips">${[["tip","no pp crow"],["mid","no 2nd crow"],["back","no full crow"]].map(([k,label]) => `<button class="chip ${crow.missing===k?"on":""}" onclick="crow.missing=crow.missing==='${k}'?null:'${k}';render()">${label}</button>`).join("")}</div>
-      <label style="margin-top:10px">Tip crow pitch (target: D–F above middle C)</label>
-      <div class="chips">${[["flat","below D / flat"],["sharp","above F / sharp"]].map(([k,label]) => `<button class="chip ${crow.pitch===k?"on":""}" onclick="crow.pitch=crow.pitch==='${k}'?null:'${k}';render()">${label}</button>`).join("")}</div>
-      <label style="margin-top:10px">Crow character</label>
-      <div class="chips">${[["honk","honk 🪿"],["peep","single peep only"],["norattle","no rattle / muffled"],["gate","gate / high-first"]].map(([k,label]) => `<button class="chip ${crow.char===k?"on":""}" onclick="crow.char=crow.char==='${k}'?null:'${k}';render()">${label}</button>`).join("")}</div>
-      <div class="chips" style="margin-top:10px"><button class="chip ${crow.dyn?"on":""}" onclick="crow.dyn=!crow.dyn;render()">🔊 crows only at f/ff</button></div>
-      ` : `
-      <label style="margin-top:12px">Pick a reed</label>
-      <select onchange="diagReed=this.value;render()" style="height:36px;width:100%">
-        <option value="">— choose —</option>
-        ${sortedForLibrary().map(x => `<option value="${esc(x.reed_id)}" ${x.reed_id===diagReed?"selected":""}>${esc(x.reed_id)} (${esc(x.status)})</option>`).join("")}
-      </select>
-      ${r ? `
-      <label style="margin-top:12px">Symptoms (pick any)</label>
-      <div class="chips">${SYMPTOMS.map(([k,label]) => `<button class="chip ${diagSym[k]?"on":""}" onclick="diagSym['${k}']=!diagSym['${k}'];render()">${label}</button>`).join("")}</div>
-      <button class="chip" style="margin-top:6px" onclick="zoneShow=!zoneShow;render()">🗺️ Reed map…</button>
-      ${zoneShow ? `<div class="card" style="margin-top:10px;background:#2b1f0a;border-color:#78350f"><b style="font-size:12px">🗺️ Reed zones — tap to explore</b>${reedMapSVG(null, true, 230)}</div>` : ""}
-      <div class="sub" style="font-size:11px;margin-top:6px">Suggestions combine general reed-making practice with your own measurements. The cause is not always where it looks — record the outcome in the Log!</div>
-      ` : "<p class='txt' style='margin-top:10px'>Pick a reed from the library.</p>"}
-      `}
-      ${hasInput ? `
-        <div style="margin-top:14px">
-        ${sugg.length ? sugg.map(s => `<div class="entry" style="margin:8px 0"><div class="txt"><b>${esc(s.t)}</b>${s.b ? `<div class="sub" style="margin-top:4px">${esc(s.b)}</div>` : ""}${s.src ? `<div class="sub" style="margin-top:4px;font-size:10px;font-style:italic;color:#a8a29e">📚 ${esc(s.src)}</div>` : ""}${s.z ? `<div style="margin-top:6px">${reedMapSVG(s.z.split(","), false, 110)}</div>` : ""}</div></div>`).join("") : "<p class='txt'>Nothing matches that combination yet.</p>"}
-        </div>` : ""}
-      ${diagMode === "symptoms" && r && r.m && r.m.length >= 2 ? `<div style="margin-top:10px">${profilePlot(r)}</div>` : ""}
-    </div>`;
-  }
-  else if (view === "vednis") {
-    const r = reeds.find(x => x.reed_id === wiz.reed);
-    const label = wiz.path.length ? wiz.path.join(" → ") : "";
-    app.innerHTML = `
-    <div class="card">
-      <b style="font-size:14px">🎯 Diagnozes vednis — CYORMA</b>
-      <div class="sub" style="font-size:11px;margin-top:4px">Pēc Craypo/Kamins CYOA grāmatas: kategorija → novērojumi → Goal/Plan → verdikts. Viss aiziet Log kā struktūrēts ieraksts.</div>
-      ${wiz.phase === "pick" ? `
-      <label style="margin-top:12px">1. Kura mēle?</label>
-      <select onchange="wizStart(this.value)" style="height:36px;width:100%">
+      <b style="font-size:15px">🔧 Labot mēli</b>
+      <div class="sub" style="font-size:11px;margin-top:4px">Pastāsti, kas vainas → dabū avotu soļus + ⭐ tos, kas jau palīdzējuši tev. Atzīmē izdarīto un vai palīdzēja — app pieraksta pati.</div>
+      <label style="margin-top:12px">Kura mēle?</label>
+      <select onchange="fxReset(false);fx.reed=this.value;render()" style="height:36px;width:100%">
         <option value="">— izvēlies —</option>
-        ${sortedForLibrary().map(x => `<option value="${esc(x.reed_id)}" ${x.reed_id===wiz.reed?"selected":""}>${esc(x.reed_id)} (${esc(x.status)})</option>`).join("")}
+        ${sortedForLibrary().map(x => `<option value="${esc(x.reed_id)}" ${x.reed_id===fx.reed?"selected":""}>${esc(x.reed_id)} (${esc(x.status)})</option>`).join("")}
       </select>
-      ${r && r.m && r.m.length >= 2 ? `<div style="margin-top:10px">${profilePlot(r)}</div>` : ""}
-      ` : `
-      <div class="stamp" style="margin-top:10px"><span><b>${esc(wiz.reed)}</b></span><span>${esc(label)}</span></div>
+    </div>
+    ${r ? `
+    ${(r.m||[]).length >= 2
+      ? `<div class="card"><b style="font-size:13px">📊 Kur atšķiras no tavām labajām</b>${recipeReadoutHtml(r)}<button class="chip" style="margin-top:8px" onclick="enterEdit('${esc(r.reed_id)}')">✏️ Mainīt mērījumus / pilnā kartīte</button></div>`
+      : `<div class="card"><div class="sub" style="font-size:12px">💡 Ievadi mērījumus pilnajā kartītē, lai redzētu, kur mēle atšķiras no tavām labajām.</div><button class="chip" style="margin-top:8px" onclick="enterEdit('${esc(r.reed_id)}')">✏️ Pilnā kartīte</button></div>`}
+    <div class="card">
+      <b style="font-size:13px">1. Vai vari to spēlēt?</b>
       <div class="chips" style="margin-top:6px">
-        <button class="chip" onclick="wizResetReed()">↔︎ Cita mēle</button>
-        ${wiz.hist && wiz.hist.length ? `<button class="chip" onclick="wizBack()">↩︎ Atpakaļ</button>` : ""}
-        <button class="chip" onclick="wizRestart()">🔄 Jauns piedzīvojums</button>
+        <button class="chip ${fx.can==="no"?"on":""}" onclick="fx.can='no';fx.age=null;fx.sym=null;fx.acted=null;fx.actedRes=null;render()">🧱 Nē, cieta kā klucis</button>
+        <button class="chip ${fx.can==="yes"?"on":""}" onclick="fx.can='yes';fx.sym=null;fx.acted=null;fx.actedRes=null;render()">✅ Jā, bet ne vēl laba</button>
       </div>
-      ${wiz.phase === "cat" ? `
-      <label style="margin-top:12px">2. Kategorija?</label>
-      <div class="chips">${WIZ_CATS.map(([k,l]) => `<button class="chip" onclick="wizCat('${k}')">${l}</button>`).join("")}</div>
-      <label style="margin-top:10px">Vēl:</label>
-      <div class="chips">${WIZ_MORE.map(([k,l]) => `<button class="chip" onclick="wizCat('${k}')">${l}</button>`).join("")}</div>
-      ` : wiz.phase === "branch" ? `
-      <label style="margin-top:12px">${esc(wiz.q)}</label>
-      <div class="chips">${wiz.opts.map(([k,l]) => `<button class="chip" onclick="wizChoose('${k}')">${l}</button>`).join("")}</div>
-      ` : (wiz.phase === "fixit" || wiz.phase === "verdict") && wiz.fix ? (() => {
-        const f = wiz.fix;
-        if (f.rip) { return `
-        <div class="card" style="background:#2f1414;border-color:#7f1d1d;margin-top:10px;margin-bottom:0">
-          <b style="color:#991b1b">💀 RIP — sliktas niedres vai nebalansēta konstrukcija</b>
-          <div class="txt" style="margin-top:6px">${esc(f.msg)}</div>
-          <div class="sub" style="font-size:11px;margin-top:6px;font-style:italic">📚 ${esc(f.src || "")}</div>
-        </div>
-        <div class="chips" style="margin-top:10px">
-          ${r && r.status !== "nolietota" ? `<button class="chip" style="color:#f87171" onclick="wizRip()">💀 Atslēgt mēli (RIP)</button>` : ""}
-          <button class="chip" onclick="wizRestart()">🔄 Pārbaudīt citu ceļu</button>
-        </div>`; }
-        if (f.info) { return `
-        <div class="entry" style="margin-top:12px">
-          <div class="txt"><b>🎯 Goal:</b> ${esc(f.goal)}</div>
-          <div class="txt" style="margin-top:4px"><b>🧭 Plan:</b> ${esc(f.plan)}</div>
-          ${f.work && f.work.length ? `<div class="txt" style="margin-top:6px"><b>🔎 Tālāk:</b><ul style="margin:4px 0 0 18px;padding:0">${f.work.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-          ${f.z && f.z.length ? `<div style="margin-top:6px">${reedMapSVG(f.z, false, 110)}</div>` : ""}
-          <div class="sub" style="margin-top:4px;font-size:10px;font-style:italic;color:#a8a29e">📚 ${esc(f.src)}</div>
-        </div>
-        <div class="chips" style="margin-top:10px">
-          <button class="chip" onclick="wizRestart()">🔄 Jauns piedzīvojums</button>
-        </div>`; }
-        const tests = wizFixTests(f);
-        return `
-        <div class="entry" style="margin-top:12px">
-          <div class="txt"><b>🎯 Goal:</b> ${esc(f.goal)}</div>
-          <div class="txt" style="margin-top:4px"><b>🧭 Plan:</b> ${esc(f.plan)}</div>
-          ${f.work && f.work.length ? `<div class="txt" style="margin-top:6px"><b>🔎 Finer work:</b><ul style="margin:4px 0 0 18px;padding:0">${f.work.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-          ${f.z && f.z.length ? `<div style="margin-top:6px">${reedMapSVG(f.z, false, 110)}</div>` : ""}
-          <div class="sub" style="margin-top:4px;font-size:10px;font-style:italic;color:#a8a29e">📚 ${esc(f.src)}</div>
-        </div>
-        ${tests.length ? `
-        <label style="margin-top:10px">🧪 Indikatora testi (Craypo/Kamins)</label>
-        ${tests.map((x, i) => (wiz.tests["t"+i] === "jā" || wiz.tests["t"+i] === "nē") ? "" : `
-        <div class="entry" style="margin-top:6px">
-          <div class="txt"><b>${esc(x.t)}</b></div>
-          <div class="sub" style="margin-top:2px">${esc(x.q)}</div>
-          <div class="chips" style="margin-top:4px">
-            <button class="chip ${wiz.tests["t"+i]==="jā"?"on":""}" style="color:#4ade80" onclick="wizTest('t${i}','jā')">✅ Jā</button>
-            <button class="chip ${wiz.tests["t"+i]==="nē"?"on":""}" onclick="wizTest('t${i}','nē')">❌ Nē</button>
-          </div>
-        </div>`).join("")}
-        ` : ""}
-        ${wiz.phase === "fixit" ? `
-        <div class="chips" style="margin-top:10px">
-          <button class="chip on" onclick="wiz.phase='verdict';render()">✅ Izdarīju — verdikts</button>
-          <button class="chip" onclick="wizLogTests()">📝 Pierakstīt testus (bez kasisāšanas)</button>
-          <button class="chip" onclick="wizRestart()">⏭️ Neizmantoju — jauns piedzīvojums</button>
-        </div>
-        <div class="sub" style="font-size:11px;margin-top:6px">Viens solis = viena izmaiņa. Pēc kasisāšanas paspēlē un noliec verdiktu.</div>
-        ` : `
-        <label style="margin-top:10px">Vai palīdzēja?</label>
-        <div class="chips">
-          <button class="chip" style="color:#4ade80" onclick="wizVerdict2('labāka')">😊 Labāka</button>
-          <button class="chip" onclick="wizVerdict2('tā pati')">😐 Tā pati</button>
-          <button class="chip" style="color:#f87171" onclick="wizVerdict2('sliktāka')">😖 Sliktāka</button>
-        </div>
-        `}
-        `;
-      })() : wiz.phase === "end" ? `
-      <label style="margin-top:12px">Sesijas kopsavilkums</label>
-      ${wiz.done && wiz.done.length ? wiz.done.map(res => `<div class="entry"><div class="txt">${esc(res.t)} <b style="color:${res.v==="labāka"?"#4ade80":res.v==="sliktāka"?"#f87171":"#a1a1aa"}">→ ${esc(res.v)}</b></div></div>`).join("") : "<p class='txt'>Nekas netika izdarīts.</p>"}
-      <div class="chips" style="margin-top:10px">
-        <button class="chip" onclick="wizLogRest()">🌙 Pietiek šodien — atpūsties līdz rītdienai</button>
-        ${r && r.status !== "nolietota" ? `<button class="chip" style="color:#f87171" onclick="wizRip()">💀 RIP — atslēgt mēli</button>` : ""}
-        <button class="chip" onclick="wizRestart()">🔄 Vēl viena problēma</button>
+      ${fx.can==="yes" ? `
+      <b style="font-size:13px;display:block;margin-top:14px">2. Cik sveža?</b>
+      <div class="chips" style="margin-top:6px">
+        <button class="chip ${fx.age==="new"?"on":""}" onclick="fx.age='new';fx.sym=null;fx.acted=null;fx.actedRes=null;render()">🆕 Tikko (0–2 reizes)</button>
+        <button class="chip ${fx.age==="old"?"on":""}" onclick="fx.age='old';fx.acted=null;fx.actedRes=null;render()">🎯 Jau spēlēta (3+)</button>
+      </div>` : ""}
+      ${fx.can==="yes" && fx.age==="old" ? `
+      <b style="font-size:13px;display:block;margin-top:14px">3. Kas vainas?</b>
+      <div class="chips" style="margin-top:6px">${FIX_SYMPTOMS.map(([k,label]) => `<button class="chip ${fx.sym===k?"on":""}" onclick="fx.sym='${k}';fx.acted=null;fx.actedRes=null;render()">${label}</button>`).join("")}</div>` : ""}
+      ${fx.can==="yes" && fx.age==="new" ? `<div class="sub" style="font-size:11px;margin-top:10px">Sveža mēle — soļi zemāk. Ja tomēr gribi redzēt simptomus: <button class="chip" style="font-size:11px;padding:2px 8px" onclick="fx.age='old';fx.acted=null;render()">rādīt simptomus</button></div>` : ""}
+    </div>
+    ${step ? `
+    <div class="card" style="background:#0d2b1d;border-color:#14532d">
+      <b style="font-size:14px">${esc(step.title)}</b>
+      <div class="sub" style="font-size:11px;margin-top:4px">${esc(step.note)}</div>
+      ${key==="side" ? `<div class="sub" style="font-size:12px;margin-top:6px;color:#fbbf24">${esc(fxSideHint(r) || "Ievadi mērījumus, lai redzētu, kura puse un kur.")}</div>` : ""}
+      ${(() => { const hist = fxHist(); const top = fxTopActs(step, hist); return (top.length ? `
+      <div style="margin-top:12px;padding:8px 10px;background:#14532d;border:1px solid #4ade80;border-radius:10px">
+        <b style="font-size:12px;color:#4ade80">⭐ Tev jau palīdzējis (tavā vēsturē)</b>
+        ${top.map(o => { const ev = fxEvidence(o.a, hist); return `<div class="sub" style="font-size:11px;margin-top:6px;color:#bbf7d0">• ${esc(o.a.l)} — ${ev}</div>`; }).join("")}
+      </div>` : "") + `
+      <div style="margin-top:12px">
+      ${step.acts.map((a, i) => {
+        const what = (r.profiler === "arundoMAX" && a.amax) ? ("⚙ arundoMAX: " + a.amax) : a.l;
+        const ev = fxEvidence(a, hist);
+        const bad = ev && /^📖[^·]*0× labāka/.test(ev) && /sliktāka/.test(ev);
+        const open = fx.acted === i;
+        return `<div class="entry" style="padding:8px 0;border:none">
+          <button class="chip" style="width:100%;text-align:left;padding:10px 12px;${open?"border-color:#4ade80;background:#14532d":""}" onclick="fx.acted=fx.acted===${i}?null:${i};fx.actedRes=null;render()">${open?"◉":"◯"} ${esc(what)}</button>
+          ${ev ? `<div class="sub" style="font-size:10px;margin-top:2px;padding-left:12px;color:${bad?"#f87171":"#86efac"}">${esc(ev)}</div>` : ""}
+          ${open ? `<div style="margin-top:8px;padding-left:4px">
+            <div class="sub" style="font-size:11px;margin-bottom:4px">Izdarīji? Kā mainījās?</div>
+            <div class="chips">
+              <button class="chip ${fx.actedRes==="same"?"on":""}" onclick="fxAct(${i},'same')">= Nemainījās</button>
+              <button class="chip" style="color:#4ade80;${fx.actedRes==="better"?"border-color:#4ade80":""}" onclick="fx.actedRes='better';render()">↑ Labāka</button>
+              <button class="chip" style="color:#f87171;${fx.actedRes==="worse"?"border-color:#f87171":""}" onclick="fx.actedRes='worse';render()">↓ Sliktāka</button>
+            </div>
+            ${(fx.actedRes==="better"||fx.actedRes==="worse") ? `<div style="margin-top:8px"><div class="sub" style="font-size:11px;margin-bottom:2px">Jaunais reitings:</div><div class="rate">${Array.from({length:10},(_,n)=>n+1).map(n => `<button onclick="fxAct(${i},'${fx.actedRes}',${n})">${n}</button>`).join("")}</div></div>` : ""}
+          </div>` : ""}
+        </div>`;
+      }).join("")}
+      </div>` })()}
       </div>
-      ` : ""}
-      `}
-    </div>`;
+      <div class="sub" style="font-size:11px;margin-top:8px">Viens solis vienā reizē. Soļi ir avotu receptes; ⭐ un 📖 rāda tavu pierādījumu. Kad atzīmē iznākumu, ⭐ saraksts pielāgojas.</div>
+    </div>` : (r ? `<div class="card"><div class="sub" style="font-size:12px">Atbildi uz jautājumiem augšā, un te parādīsies soļi.</div></div>` : "")}
+    ` : `<div class="card"><p class="txt">Izvēlies mēli augšā.</p></div>`}`;
   }
+
   else if (view === "settings") {
     app.innerHTML = `<div class="card"><b>⚙️ Iestatījumi</b>
       <label>GitHub token</label><input type="password" id="cfg-token" value="${esc(cfg.token)}">
@@ -2946,4 +3012,4 @@ sanitizeAllReeds(); // vienreizēja tīrīšana arī no localStorage mantojuma
 render();
 </script>
 </body>
-</html>
+</html

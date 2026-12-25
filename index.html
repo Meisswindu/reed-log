@@ -104,7 +104,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v99</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v101</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1343,6 +1343,7 @@ function playHarvest() { playMins = document.getElementById("playmins")?.value ?
 function isPlayEntry(e) {
   const t = String(e.text || "").trim();
   if (/^Statuss:/i.test(t)) return false;
+  if (t.startsWith("🌙")) return false; // "atstāts nostāties" nav spēle — nedrīkst atiestatīt idle dienas
   const rated = e.rating !== null && e.rating !== undefined && String(e.rating).trim() !== "";
   if (e.tag && !rated && !/(iespēlēšanās|break-in)/i.test(t)) return false;
   return true;
@@ -1396,7 +1397,7 @@ function rotationSorted() {
 function rotLine(r) {
   const i = idleDays(r), m = minutesPlayed(r);
   const rt = r.reitings_tagad || r.reitings_sākumā || "–";
-  return `${r.profiler === "arundoMAX" ? "⚙ " : ""}${r.reed_id} · ${rt}/10 · ` + (i.played ? `🕒 ${i.days}d` : "🆕 nav spēlēta") + (m > 0 ? ` · ${Math.round(m)} min` : "") + (i.days >= 14 ? " ⚠️" : "");
+  return `${r.profiler === "arundoMAX" ? "⚙ " : ""}${r.reed_id} · ${rt}/10 · ` + (i.played ? `🕒 ${i.days}d` : "🆕 nav spēlēta") + (m > 0 ? ` · ${Math.round(m)} min` : "") + (i.days >= 14 ? " ⚠️" : "") + (restingInfo(r) ? " · " + restingBadge(r) : "");
 }
 let homeAll = false;       // home rotation card: false = only the most idle HOME_N
 const HOME_N = 6;
@@ -2120,8 +2121,8 @@ const FIX_STEPS = {
     { l: "Ja vēl cieta: viss gar visu, viegli vienmērīgi", amax: "Viss, 1 pass viegli", tag: "s_all" }
   ] },
   wait: { title: "Sveža mēle — vispirms iespēlē", note: "Jauns koks parasti pats nostabilizējas. Nekasi vēl — bieži pietiek pagaidīt.", acts: [
-    { l: "Izmērcē pilnībā, spēlē ~15 min", tag: "" },
-    { l: "Atstāj līdz rītdienai, tad pārbaudi vēlreiz", tag: "" }
+    { l: "Izmērcē pilnībā, spēlē ~15 min", tag: "", wait: true },
+    { l: "Atstāj līdz rītdienai, tad pārbaudi vēlreiz", tag: "", wait: true }
   ] },
   stuffy: { title: "Smaga / grūti pūst", note: "Vispirms drāts (atgriezeniski), tad tikai pēc tam kasīšana.", acts: [
     { l: "1. drāts: saspied plakanāku (atver atveri)", tag: "w1_flat" },
@@ -2144,7 +2145,7 @@ const FIX_STEPS = {
     { l: "Sāni plānāk", amax: "Sāni, 1 pass", tag: "s_channels" }
   ] },
   e: { title: "E nestabils", note: "Ja mēle sveža — vispirms iespēlē. Bieži E nostabilizējas pats.", acts: [
-    { l: "Iespēlē un pārbaudi rīt (ja sveža)", tag: "" },
+    { l: "Iespēlē un pārbaudi rīt (ja sveža)", tag: "", wait: true },
     { l: "Nomaini drāti uz Rieger 7 (1. vai 2.)", tag: "w_swap" },
     { l: "Līdzsvaro puses (skat. mērījumus augšā)", tag: "s_all" },
     { l: "2. drāts: apaļāks (saspied no sāniem)", tag: "w2_round" },
@@ -2174,23 +2175,23 @@ const FX_PRIORS = {
   "Pēdējais variants: apgriez galu ~0.5 mm": { b: 2, w: 1, src: "L001, L012 labāka; L027 nepalīdzēja" },
   "Pinch aiz 1. drāts": { b: 0, w: 2, src: "L012, L013 — abas reizes pasliktināja (L013 kļuva nespēlējama)" }
 };
-function fxHist() { // skaita 🔧 Labot ierakstus no visām mēlēm — app mācās arī no jaunajiem labojumiem
+function fxHist() { // skaita 🔧 Labot rezultātus pēc TAGA (s_tip, clip, w_tight…) — strādā gan rokas, gan arundoMAX formulējumam
   const c = {};
   if (!Array.isArray(reeds)) return c;
-  const labels = Object.keys(FX_PRIORS).concat(["Kasi smagāko pusi (skat. augšā), maz, tad pārbaudi","Izmērcē pilnībā, spēlē ~15 min","Atstāj līdz rītdienai, tad pārbaudi vēlreiz","Iespēlē un pārbaudi rīt (ja sveža)","Līdzsvaro puses (skat. mērījumus augšā)","Noslīpē tipu (2000-grit, daži vilcieni)","Sāni plānāk","Tips plānāk — viegli noslīpē","Ja vēl cieta: viss gar visu, viegli vienmērīgi","1. drāts: saspied plakanāku (atver atveri)","1. drāts: atver (saspied no sāniem)","Apgriez galu ~0.5 mm (ceļ arī toni)","Sāni (channels) plānāk","Viss gar visu, viegli vienmērīgi"]);
   reeds.forEach(r => (r.log || []).forEach(e => {
     const t = String(e.text || "");
-    if (!t.startsWith("🔧 ")) return;
+    if (!t.startsWith("🔧 ") || !e.tag) return;
     let res = null;
     if (/→ labāka\s*$/.test(t)) res = "b"; else if (/→ sliktāka\s*$/.test(t)) res = "w";
     else if (/→ nemainījās\s*$/.test(t)) res = "n";
     if (!res) return;
-    labels.forEach(lbl => { if (t.includes(lbl)) { c[lbl] = c[lbl] || { b: 0, w: 0, n: 0 }; c[lbl][res]++; } });
+    c[e.tag] = c[e.tag] || { b: 0, w: 0, n: 0 };
+    c[e.tag][res]++;
   }));
   return c;
 }
 function fxEvidence(a, hist) { // badge teksts zem soļa (vēsture + jaunie Labot rezultāti)
-  const p = FX_PRIORS[a.l], h = hist[a.l];
+  const p = FX_PRIORS[a.l], h = a.tag ? hist[a.tag] : null;
   const parts = [];
   if (p && (p.b || p.w)) parts.push(`📖 vēsture: ${p.b}× labāka${p.w ? ` · ${p.w}× sliktāka` : ""} (${p.src})`);
   if (h && (h.b || h.w)) parts.push(`🔧 Labot: ${h.b}× labāka${h.w ? ` · ${h.w}× sliktāka` : ""}`);
@@ -2198,7 +2199,7 @@ function fxEvidence(a, hist) { // badge teksts zem soļa (vēsture + jaunie Labo
 }
 function fxTopActs(step, hist) { // "Tev jau palīdzējis": soļi ar spēcīgu personīgo pierādījumu
   return step.acts.map((a, i) => {
-    const p = FX_PRIORS[a.l] || { b: 0, w: 0 }, h = hist[a.l] || { b: 0, w: 0 };
+    const p = FX_PRIORS[a.l] || { b: 0, w: 0 }, h = (a.tag && hist[a.tag]) || { b: 0, w: 0 };
     return { a, i, score: (p.b - p.w) + (h.b - h.w) * 2 };
   }).filter(o => o.score >= 3).sort((x, y) => y.score - x.score);
 }
@@ -2241,6 +2242,31 @@ function fxAct(idx, result, rating) {
   fx.acted = null; fx.actedRes = null;
   persist(); render(); toast("Pierakstīts ✓");
   try { pushToGithub(r, "labot"); } catch (e) {}
+}
+function fxWait(idx) { // "atstāju nostāties" — pieraksta ar datumu, BEZ reitinga; iznākumu fiksē nākamā spēle
+  const r = reeds.find(x => x.reed_id === fx.reed); if (!r) return;
+  const key = fxStepKey(); const step = FIX_STEPS[key]; if (!step) return;
+  const act = step.acts[idx]; if (!act) return;
+  if (!Array.isArray(r.log)) r.log = [];
+  r.log.push({ stamp: nowStamp(), rating: null, text: "🌙 " + act.l + " — atstāts nostāties, pārbaudīt vēlāk" });
+  fx.acted = null; fx.actedRes = null;
+  persist(); render(); toast("🌙 Pierakstīts — atstāts nostāties ✓");
+  try { pushToGithub(r, "atstāts nostāties"); } catch (e) {}
+}
+// "nostājas" stāvoklis atvasināts no loga (🌙 ieraksts) — sinhronizējas ar Obsidian, pazūd pats pēc nākamā reitinga
+function restingInfo(r) {
+  if (!r || !Array.isArray(r.log) || !r.log.length) return null;
+  const rests = r.log.filter(e => String(e.text || "").startsWith("🌙")).map(e => String(e.stamp)).sort();
+  if (!rests.length) return null;
+  const last = rests[rests.length - 1];
+  const ratedAfter = r.log.some(e => ratingNum(e.rating) !== null && String(e.stamp) > last);
+  return ratedAfter ? null : { since: last };
+}
+function restingBadge(r) {
+  const info = restingInfo(r); if (!info) return "";
+  const t = String(info.since);
+  const dm = /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(8, 10) + "." + t.slice(5, 7) : t.slice(0, 10);
+  return "🌙 nostājas " + dm;
 }
 
 function render() {
@@ -2553,6 +2579,7 @@ function render() {
             </div>
           </div>
           <div class="chips">${[r.maker && r.maker !== "Pauls" ? "izgatavotājs: " + r.maker : "", r.cane_manufacturer, r.tube_length && "caurule " + r.tube_length + "mm", r.blade_length && "plāksne " + r.blade_length + "mm", r.metode && "metode: "+r.metode, r.diegs && "diegs: "+r.diegs, r.shape && "shape "+r.shape, r.tip_profiler_setting && "TP "+r.tip_profiler_setting, r.profiler === "arundoMAX" && "⚙ arundoMAX" + (r.veidne ? " " + r.veidne : "") + (r.programma ? "/" + r.programma : ""), r.e_nestabila==="jā" && "E nestabils"+(r.e_pakape ? " "+r.e_pakape+"/10" : ""), [r.wire_1,r.wire_2,r.wire_3].filter(Boolean).length && "drāts: "+[r.wire_1,r.wire_2,r.wire_3].filter(Boolean).join(" · ")].filter(Boolean).map(v => `<button class="mchip" onclick="selectedMatch=reeds.find(x=>x.reed_id==='${esc(r.reed_id)}');render()">${esc(v)}</button>`).join("")}</div>
+          ${restingInfo(r) ? `<div class="sub" style="font-size:11px;margin-top:4px;color:#93c5fd">${restingBadge(r)} — atstāts nostāties, pārbaudi vēlāk</div>` : ""}
           <div class="txt">reitings: ${hist.map((v,i) => `<span style="${i===hist.length-1?"color:#b45309;font-weight:700":""}">${v}${i<hist.length-1?" → ":""}</span>`).join("")}${hist.length?"":"–"}${hist.length?"/10":""} ${sparkline(hist)}</div>
           ${r.log.length ? `<div class="txt" style="font-style:italic;margin-top:6px;color:#78716c">"${esc(r.log[r.log.length-1].text).slice(0,120)}"</div>` : ""}
         </div>`;
@@ -2696,6 +2723,7 @@ function render() {
     ${(r.m||[]).length >= 2
       ? `<div class="card"><b style="font-size:13px">📊 Kur atšķiras no tavām labajām</b>${recipeReadoutHtml(r)}<button class="chip" style="margin-top:8px" onclick="enterEdit('${esc(r.reed_id)}')">✏️ Mainīt mērījumus / pilnā kartīte</button></div>`
       : `<div class="card"><div class="sub" style="font-size:12px">💡 Ievadi mērījumus pilnajā kartītē, lai redzētu, kur mēle atšķiras no tavām labajām.</div><button class="chip" style="margin-top:8px" onclick="enterEdit('${esc(r.reed_id)}')">✏️ Pilnā kartīte</button></div>`}
+    ${restingInfo(r) ? `<div class="card" style="background:#172337;border-color:#1e3a5f"><div class="sub" style="font-size:12px;color:#93c5fd">🌙 Šī mēle atstāta nostāties <b>${restingBadge(r).replace("🌙 nostājas ", "")}</b> — biji nolēmis pagaidīt un pārbaudīt vēlāk. Kad paspēlēsi un ievērtēsi, zīme pazudīs pati.</div></div>` : ""}
     <div class="card">
       <b style="font-size:13px">1. Vai vari to spēlēt?</b>
       <div class="chips" style="margin-top:6px">
@@ -2725,6 +2753,7 @@ function render() {
       </div>` : "") + `
       <div style="margin-top:12px">
       ${step.acts.map((a, i) => {
+        if (a.wait) return `<div class="entry" style="padding:8px 0;border:none"><button class="chip" style="width:100%;text-align:left;padding:10px 12px" onclick="fxWait(${i})">🌙 ${esc(a.l)} — atzīmēt, ka atstāju nostāties</button></div>`;
         const what = (r.profiler === "arundoMAX" && a.amax) ? ("⚙ arundoMAX: " + a.amax) : a.l;
         const ev = fxEvidence(a, hist);
         const bad = ev && /^📖[^·]*0× labāka/.test(ev) && /sliktāka/.test(ev);

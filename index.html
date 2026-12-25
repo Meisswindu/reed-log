@@ -81,6 +81,51 @@
   .note { font-size:11px; color:var(--ink3); margin-top:6px; }
   .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:rgba(38,39,45,.95); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid #3a3d45; color:#f4f4f5; padding:11px 22px; border-radius:999px; font-size:13px; font-weight:500; display:none; z-index:50; box-shadow:0 8px 30px rgba(0,0,0,.5); }
   .syncbar { position:fixed; bottom:0; left:0; right:0; background:linear-gradient(135deg,#dc2626,#b91c1c); color:#fff; padding:11px 16px; font-size:13px; font-weight:600; display:none; z-index:49; text-align:center; cursor:pointer; box-shadow:0 -4px 20px rgba(0,0,0,.35); }
+  /* ---- polished home (sākums) ---- */
+  .hm-hero { display:flex; justify-content:space-between; align-items:center; gap:14px; background:linear-gradient(135deg,#17181d,#1c1e24); border:1px solid #26272d; border-radius:20px; padding:16px 18px; margin-bottom:12px; box-shadow:var(--shadow); }
+  .hm-greet { font-size:18px; font-weight:800; letter-spacing:-.01em; }
+  .hm-date { font-size:12px; color:var(--ink3); margin-top:3px; }
+  .hm-ready { text-align:center; border-radius:16px; padding:8px 16px; min-width:88px; }
+  .hm-ready.ok { background:#0d2b1d; border:1px solid #14532d; }
+  .hm-ready.low { background:#2b1f0a; border:1px solid #78350f; }
+  .hm-ready-num { font-size:32px; font-weight:800; line-height:1; }
+  .hm-ready.ok .hm-ready-num { color:var(--green); }
+  .hm-ready.low .hm-ready-num { color:#fbbf24; }
+  .hm-ready-lbl { font-size:9.5px; color:var(--ink2); margin-top:4px; line-height:1.25; }
+  .hm-stats { display:flex; gap:8px; margin-bottom:12px; }
+  .hm-stat { flex:1; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:11px 6px; text-align:center; cursor:pointer; color:var(--ink); display:flex; flex-direction:column; gap:2px; transition:all .15s ease; font-family:inherit; }
+  button.hm-stat:hover { border-color:#34d399; transform:translateY(-1px); }
+  .hm-stat b { font-size:20px; font-weight:800; }
+  .hm-stat span { font-size:10px; color:var(--ink3); }
+  .hm-stat.warn b { color:#fbbf24; }
+  .hm-play { display:flex; align-items:center; gap:14px; width:100%; text-align:left; padding:17px 18px; border:none; border-radius:20px; background:linear-gradient(135deg,var(--green),var(--green2)); color:var(--green-ink); cursor:pointer; margin-bottom:12px; box-shadow:0 4px 18px rgba(34,197,94,.33); transition:all .15s ease; font-family:inherit; }
+  .hm-play:hover { transform:translateY(-1px); box-shadow:0 7px 24px rgba(34,197,94,.45); }
+  .hm-play:active { transform:scale(.99); }
+  .hm-play-ico { font-size:30px; }
+  .hm-play-txt { flex:1; display:flex; flex-direction:column; }
+  .hm-play-txt b { font-size:16px; font-weight:800; }
+  .hm-play-txt small { font-size:11px; opacity:.82; font-weight:600; margin-top:1px; }
+  .hm-play-arrow { font-size:20px; font-weight:800; opacity:.65; }
+  .hm-tiles { display:flex; gap:8px; margin-bottom:18px; }
+  .hm-tile { flex:1; display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 6px; border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); cursor:pointer; font-size:12px; font-weight:700; box-shadow:var(--shadow); transition:all .15s ease; font-family:inherit; }
+  .hm-tile:hover { border-color:#34d399; transform:translateY(-1px); }
+  .hm-tile span { font-size:22px; }
+  .hm-section { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; margin:2px 2px 8px; }
+  .hm-count { font-size:11px; color:var(--ink3); font-weight:700; background:#1e1f24; border-radius:999px; padding:1px 9px; }
+  .hm-row { display:flex; gap:6px; margin-bottom:6px; align-items:stretch; }
+  .hm-row-main { flex:1; display:flex; align-items:center; gap:10px; padding:11px 13px; border:1px solid var(--line); border-radius:14px; background:var(--card); cursor:pointer; color:var(--ink); text-align:left; font-family:inherit; transition:all .15s ease; }
+  .hm-row-main:hover { border-color:#34d399; }
+  .hm-row-dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .hm-row-dot.d-aktīva { background:var(--green); }
+  .hm-row-dot.d-testēšanā { background:#60a5fa; }
+  .hm-row-dot.d-rezerve { background:#fbbf24; }
+  .hm-row-dot.d-salauzta { background:#f87171; }
+  .hm-row-dot.d-nolietota { background:#6e6f76; }
+  .hm-row-id { font-size:14px; font-weight:700; }
+  .hm-row-meta { flex:1; font-size:11px; color:var(--ink3); }
+  .hm-row-rate { font-size:14px; font-weight:800; color:var(--green); white-space:nowrap; }
+  .hm-ic { width:42px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); cursor:pointer; font-size:15px; transition:all .15s ease; }
+  .hm-ic:hover { border-color:#34d399; }
 </style>
 </head>
 <body>
@@ -104,7 +149,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v103</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v108</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -125,7 +170,7 @@ const TAGS = [
   ["w1_round","1. drāts apaļāks"],["w1_flat","1. drāts plakanāks"],["w2_round","2. drāts apaļāks"],["w2_flat","2. drāts plakanāks"],
   ["w_tight","drāts pievilkts"],["w_loose","drāts atlaists"],["pinch","pinch (saspiests)"],["clip","apgriezts (clip)"],
   ["s_tip","kasīts: tips"],["s_wings","kasīts: wings"],["s_channels","kasīts: channels"],["s_rails","kasīts: rails"],
-  ["s_heart","kasīts: heart"],["s_back","kasīts: back"],["s_all","kasīts: visur vienmērīgi"],["sand","slīpēts (smilšpapīrs)"],["w_swap","drāts nomainīta (uz Rieger 7)"],["other","cits"]
+  ["s_heart","kasīts: heart"],["s_back","kasīts: back"],["s_all","kasīts: visur vienmērīgi"],["sand","slīpēts (smilšpapīrs)"],["w_swap","drāts nomainīta (uz Rieger 7)"],["wait","atstāts nostāties (gaidīšana)"],["other","cits"]
 ];
 const TAG_LABEL = Object.fromEntries(TAGS);
 const normPoint = (p) => String(p).toLowerCase().replace(/mm/g,"").replace("beigas","l").replace("tip","t").trim();
@@ -1543,6 +1588,8 @@ function go(v) {
   if (v === "new" && !newForm) startNew(); // keep a half-filled draft; fresh form only after a save
   view = v; render();
 }
+function fixReedFromHome(id) { fxReset(false); fx.reed = id; go("fix"); } // sākums rinda → tieši Labot šai mēlei
+function homeFilter(st) { libFilter = { q: "", status: st, e: "" }; go("library"); } // gatavības josla → Bibliotēka ar statusa filtru
 
 function startNew() {
   newForm = { reed_id: "…", datums: today(), shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", profiler: "", veidne: "", programma: "", nazes_augstums: "", iestatijumi: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
@@ -2201,7 +2248,7 @@ function fxPersonalActs(step, hist) { // "Kas tev jau palīdzējis": soļi ar je
   return step.acts.map((a, i) => {
     const p = FX_PRIORS[a.l] || { b: 0, w: 0 }, h = (a.tag && hist[a.tag]) || { b: 0, w: 0 };
     return { a, i, score: (p.b - p.w) + (h.b - h.w) * 2, hot: (h.b - h.w) >= 3, any: (p.b || p.w || h.b || h.w) };
-  }).filter(o => o.any).sort((x, y) => y.score - x.score);
+  }).filter(o => o.score > 0).sort((x, y) => y.score - x.score);
 }
 function fxStepKey() {
   if (fx.can === "no") return "woodblock";
@@ -2248,7 +2295,7 @@ function fxWait(idx) { // "atstāju nostāties" — pieraksta ar datumu, BEZ rei
   const key = fxStepKey(); const step = FIX_STEPS[key]; if (!step) return;
   const act = step.acts[idx]; if (!act) return;
   if (!Array.isArray(r.log)) r.log = [];
-  r.log.push({ stamp: nowStamp(), rating: null, text: "🌙 " + act.l + " — atstāts nostāties, pārbaudīt vēlāk" });
+  r.log.push({ stamp: nowStamp(), rating: null, tag: "wait", text: "🌙 " + act.l + " — atstāts nostāties, pārbaudīt vēlāk" });
   fx.acted = null; fx.actedRes = null;
   persist(); render(); toast("🌙 Pierakstīts — atstāts nostāties ✓");
   try { pushToGithub(r, "atstāts nostāties"); } catch (e) {}
@@ -2293,25 +2340,59 @@ function render() {
 
   if (view === "sakums") {
     const rot = rotationSorted();
-    const capped = rot.length > HOME_N + 1 && !homeAll;   // a single leftover reed is not worth a toggle
-    const shown = capped ? rot.slice(0, HOME_N) : rot;
-    const rotRows = shown.map(r => `<div style="display:flex;gap:6px;margin-top:6px;align-items:stretch">
-        <button class="pill s-${esc(r.status)}" style="flex:1;text-align:left;font-size:13px;padding:10px 12px;cursor:pointer" onclick="quickLogFor('${esc(r.reed_id)}')">${esc(rotLine(r))}</button>
-        <button class="chip" style="padding:6px 12px" title="Pilna kartīte" onclick="enterEdit('${esc(r.reed_id)}')">✎</button></div>`).join("")
-      + (rot.length > HOME_N + 1 ? `<button class="chip" style="margin-top:8px;width:100%" onclick="homeAll=${!homeAll};render()">${homeAll ? "▲ Rādīt tikai " + HOME_N + " ilgāk nespēlētās" : "▼ Rādīt visas " + rot.length + " (vēl " + (rot.length - HOME_N) + ")"}</button>` : "");
+    const shown = (rot.length > HOME_N + 1 && !homeAll) ? rot.slice(0, HOME_N) : rot;
     const uns = cfg.token ? unsyncedList() : [];
+    const nAkt = reeds.filter(r => r.status === "aktīva").length;
+    const nTest = reeds.filter(r => r.status === "testēšanā").length;
+    const nRest = reeds.filter(r => restingInfo(r)).length;
+    const nWatch = rot.filter(r => idleDays(r).days >= 14).length;
+    const readyList = reeds.filter(r => { const rt = parseFloat(r.reitings_tagad || r.reitings_sākumā); return !isNaN(rt) && rt >= 7 && ["aktīva", "testēšanā", "rezerve"].includes(r.status); });
+    const nReady = readyList.length;
+    const nStale = readyList.filter(r => { // reitings_tagad var būt nedēļas vecs — parāda, cik "gatavo" reitingu nav svaigi
+      let s = null; (r.log || []).forEach(e => { if (e.rating) s = String(e.stamp || ""); });
+      const d = s ? (Date.now() - new Date(s.slice(0, 10)).getTime()) / 86400000 : 999;
+      return d > 14;
+    }).length;
+    const _h = new Date().getHours();
+    const greet = _h < 5 ? "Labnakt" : _h < 12 ? "Labrīt" : _h < 18 ? "Labdien" : "Labvakar";
+    const _wd = ["Svētdiena", "Pirmdiena", "Otrdiena", "Trešdiena", "Ceturtdiena", "Piektdiena", "Sestdiena"];
+    const _mo = ["janvārī", "februārī", "martā", "aprīlī", "maijā", "jūnijā", "jūlijā", "augustā", "septembrī", "oktobrī", "novembrī", "decembrī"];
+    const _dt = new Date();
+    const prettyDate = _wd[_dt.getDay()] + ", " + _dt.getDate() + ". " + _mo[_dt.getMonth()];
+    const rotRowsHtml = shown.map(r => {
+      const i = idleDays(r), mins = minutesPlayed(r), rt = r.reitings_tagad || r.reitings_sākumā || "–";
+      const meta = (i.played ? i.days + "d" : "jauna") + (mins > 0 ? " · " + Math.round(mins) + "min" : "") + (i.days >= 14 ? " · ⚠️" : "") + (restingInfo(r) ? " · 🌙" : "");
+      return `<div class="hm-row">
+        <button class="hm-row-main" onclick="quickLogFor('${esc(r.reed_id)}')">
+          <span class="hm-row-dot d-${esc(r.status)}"></span>
+          <span class="hm-row-id">${r.profiler === "arundoMAX" ? "⚙ " : ""}${esc(r.reed_id)}</span>
+          <span class="hm-row-meta">${esc(meta)}</span>
+          <span class="hm-row-rate">${esc(String(rt))}<small style="color:var(--ink3);font-weight:600">/10</small></span>
+        </button>
+        <button class="hm-ic" title="Labot" onclick="fixReedFromHome('${esc(r.reed_id)}')">🔧</button>
+        <button class="hm-ic" title="Pilna kartīte" onclick="enterEdit('${esc(r.reed_id)}')">✎</button>
+      </div>`;
+    }).join("");
+    const moreBtn = rot.length > HOME_N + 1 ? `<button class="chip" style="margin-top:4px;width:100%" onclick="homeAll=${!homeAll};render()">${homeAll ? "▲ Rādīt tikai " + HOME_N : "▼ Rādīt visas " + rot.length + " (vēl " + (rot.length - HOME_N) + ")"}</button>` : "";
     app.innerHTML = `
-      ${uns.length ? `<div class="card" style="background:#2b1405;border-color:#b45309"><div style="display:flex;gap:8px;align-items:center"><span style="flex:1;font-size:13px">⏳ <b>${uns.length}</b> ${uns.length === 1 ? "mēle nav" : "mēles nav"} sinhronizētas ar GitHub<div class="sub" style="font-size:11px;margin-top:2px">${esc(uns.slice(0, 6).join(", "))}${uns.length > 6 ? "…" : ""} · saglabātas telefonā, nekas nav pazaudēts</div></span><button class="chip" ${syncBusy ? "disabled" : ""} onclick="retrySync()">${syncBusy ? "Sūta…" : "Sūtīt tagad"}</button></div></div>` : ""}
-      ${rot.length ? `<div class="card" style="background:#2b1f0a;border-color:#78350f"><b style="font-size:13px">Tagad rotācijā</b>
-        <div class="sub" style="font-size:11px;margin-top:2px">${rot.length} mēles · ilgāk nespēlētās augšā · piespied mēli = ātrais log · ✎ = pilna kartīte</div>${rotRows}</div>`
-        : `<div class="card"><b style="font-size:13px">Rotācijā nav mēļu</b><div class="sub" style="font-size:12px;margin-top:4px">Mēles ar statusu <b>testēšanā</b> vai <b>aktīva</b> parādīsies šeit.</div></div>`}
-      <button class="bigbtn" style="padding:16px" onclick="go('play')"><span class="ico">🎡</span><div><b>Ko spēlēt šodien?</b><div class="desc">Break-in ritenis izvēlas vismazāk iespēlēto mēli</div></div></button>
-      <div style="display:flex;gap:8px">
-        <button class="bigbtn" style="padding:14px;flex:1" onclick="go('new')"><span class="ico" style="font-size:22px">🎵</span><div><b>Jauna mēle</b></div></button>
-        <button class="bigbtn" style="padding:14px;flex:1" onclick="go('log')"><span class="ico" style="font-size:22px">⚡</span><div><b>Ātrais log</b></div></button>
+      <div class="hm-hero">
+        <div><div class="hm-greet">${greet}</div><div class="hm-date">${esc(prettyDate)}</div></div>
+        <div class="hm-ready ${nReady >= 3 ? "ok" : "low"}"><div class="hm-ready-num">${nReady}</div><div class="hm-ready-lbl">gatavas<br>koncertam ≥7</div>${nStale ? `<div style="font-size:9px;color:#fbbf24;margin-top:3px" title="reitings vecāks par 14 dienām">⏰ ${nStale} ar vecu reitingu</div>` : ""}</div>
       </div>
-      ${cfg.token ? `<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sub" style="font-size:12px;flex:1">🔗 GitHub savienots</span><button class="chip" onclick="doPull()">⬇️ Ielādēt</button><button class="chip" onclick="go('settings')">⚙️</button></div>${(() => { const d = tokenDaysLeft(); return d !== null && d <= 7 ? tokenBadgeHtml() : ""; })()}</div>`
-      : `<div class="card"><b style="font-size:13px">⚙️ GitHub savienojums</b>
+      <div class="hm-stats">
+        <button class="hm-stat" onclick="homeFilter('aktīva')"><b>${nAkt}</b><span>aktīvas</span></button>
+        <button class="hm-stat" onclick="homeFilter('testēšanā')"><b>${nTest}</b><span>testēšanā</span></button>
+        ${nRest ? `<div class="hm-stat"><b>${nRest}</b><span>🌙 nostājas</span></div>` : ""}
+        ${nWatch ? `<div class="hm-stat warn"><b>${nWatch}</b><span>⚠️ jāskatās</span></div>` : ""}
+      </div>
+      ${uns.length ? `<div class="card" style="background:#2b1405;border-color:#b45309"><div style="display:flex;gap:8px;align-items:center"><span style="flex:1;font-size:13px">⏳ <b>${uns.length}</b> ${uns.length === 1 ? "mēle nav" : "mēles nav"} sinhronizētas<div class="sub" style="font-size:11px;margin-top:2px">${esc(uns.slice(0, 6).join(", "))}${uns.length > 6 ? "…" : ""} · saglabātas telefonā</div></span><button class="chip" ${syncBusy ? "disabled" : ""} onclick="retrySync()">${syncBusy ? "Sūta…" : "Sūtīt"}</button></div></div>` : ""}
+      <button class="hm-play" onclick="go('play')"><span class="hm-play-ico">🎡</span><span class="hm-play-txt"><b>Ko spēlēt šodien?</b><small>Ritenis izvēlas vismazāk iespēlēto mēli</small></span><span class="hm-play-arrow">→</span></button>
+      ${rot.length
+        ? `<div class="hm-section">Rotācijā <span class="hm-count">${rot.length}</span></div>${rotRowsHtml}${moreBtn}`
+        : `<div class="card"><b style="font-size:13px">Rotācijā nav mēļu</b><div class="sub" style="font-size:12px;margin-top:4px">Mēles ar statusu <b>testēšanā</b> vai <b>aktīva</b> parādīsies šeit.</div></div>`}
+      ${cfg.token
+        ? `<div class="card" style="padding:10px 14px;margin-top:14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sub" style="font-size:12px;flex:1">🔗 GitHub savienots</span><button class="chip" onclick="doPull()">⬇️ Ielādēt</button><button class="chip" onclick="go('settings')">⚙️</button></div>${(() => { const d = tokenDaysLeft(); return d !== null && d <= 7 ? tokenBadgeHtml() : ""; })()}</div>`
+        : `<div class="card" style="margin-top:14px"><b style="font-size:13px">⚙️ GitHub savienojums</b>
         <p class="txt">Bez token ieraksti saglabājas tikai šajā pārlūkā. Ievadi token, lai rakstītu straight uz Obsidian vault.</p>
         <div style="display:flex;gap:8px"><input id="cfg-token" type="password" placeholder="GitHub token (fine-grained)" value="${esc(cfg.token)}" style="flex:1"><button class="chip" onclick="saveToken()">Saglabāt</button></div>
         <p class="note">Token: github.com → Settings → Developer settings → Personal access tokens → Fine-grained → tikai obsidian-domas-utt repo, atļauja "Contents: Read and write".</p>

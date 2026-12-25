@@ -104,7 +104,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v102</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v103</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -2197,11 +2197,11 @@ function fxEvidence(a, hist) { // badge teksts zem soļa (vēsture + jaunie Labo
   if (h && (h.b || h.w)) parts.push(`🔧 Labot: ${h.b}× labāka${h.w ? ` · ${h.w}× sliktāka` : ""}`);
   return parts.join(" · ");
 }
-function fxTopActs(step, hist) { // "Tev jau palīdzējis": soļi ar spēcīgu personīgo pierādījumu
+function fxPersonalActs(step, hist) { // "Kas tev jau palīdzējis": soļi ar jebkādu personīgo pierādījumu, secībā pēc tā; hot = 3+ tīras Labot uzvaras
   return step.acts.map((a, i) => {
     const p = FX_PRIORS[a.l] || { b: 0, w: 0 }, h = (a.tag && hist[a.tag]) || { b: 0, w: 0 };
-    return { a, i, score: (p.b - p.w) + (h.b - h.w) * 2 };
-  }).filter(o => o.score >= 3).sort((x, y) => y.score - x.score);
+    return { a, i, score: (p.b - p.w) + (h.b - h.w) * 2, hot: (h.b - h.w) >= 3, any: (p.b || p.w || h.b || h.w) };
+  }).filter(o => o.any).sort((x, y) => y.score - x.score);
 }
 function fxStepKey() {
   if (fx.can === "no") return "woodblock";
@@ -2224,7 +2224,7 @@ function fxSideHint(r) {
   const lbl = worst.p === "T" ? "tips" : (worst.p === "L" ? "L (tube)" : worst.p + "mm");
   return "Lielākā starpība: " + lbl + " — " + worst.side + " smagāka (" + worst.d + "). Kasi to pusi tur.";
 }
-function fxReset(keepReed) { fx = { reed: keepReed ? fx.reed : "", can: null, age: null, sym: null, acted: null, actedRes: null }; }
+function fxReset(keepReed) { fx = { reed: keepReed ? fx.reed : "", can: null, age: null, sym: null, acted: null, actedRes: null, freeRes: null, freeText: null }; }
 function fxAct(idx, result, rating) {
   const r = reeds.find(x => x.reed_id === fx.reed); if (!r) return;
   const key = fxStepKey(); const step = FIX_STEPS[key]; if (!step) return;
@@ -2254,6 +2254,21 @@ function fxWait(idx) { // "atstāju nostāties" — pieraksta ar datumu, BEZ rei
   try { pushToGithub(r, "atstāts nostāties"); } catch (e) {}
 }
 // "nostājas" stāvoklis atvasināts no loga (🌙 ieraksts) — sinhronizējas ar Obsidian, pazūd pats pēc nākamā reitinga
+function fxFree(result, rating) { // brīvā forma: pats apraksta, ko darīja — pieraksta kā 🔧 ierakstu ar tag "other"
+  const r = reeds.find(x => x.reed_id === fx.reed); if (!r) return;
+  const inp = document.getElementById("fx-free");
+  const what = inp && inp.value ? inp.value.trim() : "";
+  if (!what) { toast("Ieraksti, ko tu darīji ✍️"); return; }
+  let res = "nemainījās", newR = r.reitings_tagad || r.reitings_sākumā || null;
+  if (result === "better") { res = "labāka"; newR = rating; }
+  else if (result === "worse") { res = "sliktāka"; newR = rating; }
+  if (!Array.isArray(r.log)) r.log = [];
+  r.log.push({ stamp: nowStamp(), rating: newR ? Number(newR) : null, text: "🔧 " + what + " → " + res, tag: "other" });
+  if (newR) r.reitings_tagad = newR;
+  fx.acted = null; fx.actedRes = null; fx.freeRes = null; fx.freeText = null;
+  persist(); render(); toast("Pierakstīts ✓");
+  try { pushToGithub(r, "labot"); } catch (e) {}
+}
 function restingInfo(r) {
   if (!r || !Array.isArray(r.log) || !r.log.length) return null;
   const rests = r.log.filter(e => String(e.text || "").startsWith("🌙")).map(e => String(e.stamp)).sort();
@@ -2750,35 +2765,58 @@ function render() {
       <b style="font-size:14px">${esc(step.title)}</b>
       <div class="sub" style="font-size:11px;margin-top:4px">${esc(step.note)}</div>
       ${key==="side" ? `<div class="sub" style="font-size:12px;margin-top:6px;color:#fbbf24">${esc(fxSideHint(r) || "Ievadi mērījumus, lai redzētu, kura puse un kur.")}</div>` : ""}
-      ${(() => { const hist = fxHist(); const top = fxTopActs(step, hist); return (top.length ? `
-      <div style="margin-top:12px;padding:8px 10px;background:#14532d;border:1px solid #4ade80;border-radius:10px">
-        <b style="font-size:12px;color:#4ade80">⭐ Tev jau palīdzējis (tavā vēsturē)</b>
-        ${top.map(o => { const ev = fxEvidence(o.a, hist); return `<div class="sub" style="font-size:11px;margin-top:6px;color:#bbf7d0">• ${esc(o.a.l)} — ${ev}</div>`; }).join("")}
-      </div>` : "") + `
-      <div style="margin-top:12px">
-      ${step.acts.map((a, i) => {
-        if (a.wait) return `<div class="entry" style="padding:8px 0;border:none"><button class="chip" style="width:100%;text-align:left;padding:10px 12px" onclick="fxWait(${i})">🌙 ${esc(a.l)} — atzīmēt, ka atstāju nostāties</button></div>`;
-        const what = (r.profiler === "arundoMAX" && a.amax) ? ("⚙ arundoMAX: " + a.amax) : a.l;
-        const ev = fxEvidence(a, hist);
-        const bad = ev && /^📖[^·]*0× labāka/.test(ev) && /sliktāka/.test(ev);
-        const open = fx.acted === i;
-        return `<div class="entry" style="padding:8px 0;border:none">
-          <button class="chip" style="width:100%;text-align:left;padding:10px 12px;${open?"border-color:#4ade80;background:#14532d":""}" onclick="fx.acted=fx.acted===${i}?null:${i};fx.actedRes=null;render()">${open?"◉":"◯"} ${esc(what)}</button>
-          ${ev ? `<div class="sub" style="font-size:10px;margin-top:2px;padding-left:12px;color:${bad?"#f87171":"#86efac"}">${esc(ev)}</div>` : ""}
-          ${open ? `<div style="margin-top:8px;padding-left:4px">
-            <div class="sub" style="font-size:11px;margin-bottom:4px">Izdarīji? Kā mainījās?</div>
-            <div class="chips">
-              <button class="chip ${fx.actedRes==="same"?"on":""}" onclick="fxAct(${i},'same')">= Nemainījās</button>
-              <button class="chip" style="color:#4ade80;${fx.actedRes==="better"?"border-color:#4ade80":""}" onclick="fx.actedRes='better';render()">↑ Labāka</button>
-              <button class="chip" style="color:#f87171;${fx.actedRes==="worse"?"border-color:#f87171":""}" onclick="fx.actedRes='worse';render()">↓ Sliktāka</button>
-            </div>
-            ${(fx.actedRes==="better"||fx.actedRes==="worse") ? `<div style="margin-top:8px"><div class="sub" style="font-size:11px;margin-bottom:2px">Jaunais reitings:</div><div class="rate">${Array.from({length:10},(_,n)=>n+1).map(n => `<button onclick="fxAct(${i},'${fx.actedRes}',${n})">${n}</button>`).join("")}</div></div>` : ""}
-          </div>` : ""}
-        </div>`;
-      }).join("")}
-      </div>` })()}
+      ${(() => { const hist = fxHist(); const per = fxPersonalActs(step, hist); const perIdx = new Set(per.map(o => o.i));
+  const btn = (a, i) => {
+    if (a.wait) return `<div class="entry" style="padding:8px 0;border:none"><button class="chip" style="width:100%;text-align:left;padding:10px 12px" onclick="fxWait(${i})">🌙 ${esc(a.l)} — atzīmēt, ka atstāju nostāties</button></div>`;
+    const what = (r.profiler === "arundoMAX" && a.amax) ? ("⚙ arundoMAX: " + a.amax) : a.l;
+    const ev = fxEvidence(a, hist);
+    const bad = ev && /^📖[^·]*0× labāka/.test(ev) && /sliktāka/.test(ev);
+    const open = fx.acted === i;
+    return `<div class="entry" style="padding:8px 0;border:none">
+      <button class="chip" style="width:100%;text-align:left;padding:10px 12px;${open?"border-color:#4ade80;background:#14532d":""}" onclick="fx.acted=fx.acted===${i}?null:${i};fx.actedRes=null;render()">${open?"◉":"◯"} ${esc(what)}</button>
+      ${ev ? `<div class="sub" style="font-size:10px;margin-top:2px;padding-left:12px;color:${bad?"#f87171":"#86efac"}">${esc(ev)}</div>` : ""}
+      ${open ? `<div style="margin-top:8px;padding-left:4px">
+        <div class="sub" style="font-size:11px;margin-bottom:4px">Izdarīji? Kā mainījās?</div>
+        <div class="chips">
+          <button class="chip ${fx.actedRes=="same"?"on":""}" onclick="fxAct(${i},'same')">= Nemainījās</button>
+          <button class="chip" style="color:#4ade80;${fx.actedRes=="better"?"border-color:#4ade80":""}" onclick="fx.actedRes='better';render()">↑ Labāka</button>
+          <button class="chip" style="color:#f87171;${fx.actedRes=="worse"?"border-color:#f87171":""}" onclick="fx.actedRes='worse';render()">↓ Sliktāka</button>
+        </div>
+        ${(fx.actedRes=="better"||fx.actedRes=="worse") ? `<div style="margin-top:8px"><div class="sub" style="font-size:11px;margin-bottom:2px">Jaunais reitings:</div><div class="rate">${Array.from({length:10},(_,n)=>n+1).map(n => `<button onclick="fxAct(${i},'${fx.actedRes}',${n})">${n}</button>`).join("")}</div></div>` : ""}
+      </div>` : ""}
+    </div>`;
+  };
+  const free = () => {
+    const open = fx.acted === "free";
+    return `<div class="entry" style="padding:8px 0;border:none">
+      <button class="chip" style="width:100%;text-align:left;padding:10px 12px;${open?"border-color:#4ade80;background:#14532d":""}" onclick="fx.acted=fx.acted==='free'?null:'free';fx.actedRes=null;fx.freeRes=null;render()">${open?"◉":"◯"} ✍️ Cits — pats aprakstīšu, ko darīju</button>
+      ${open ? `<div style="margin-top:8px;padding-left:4px">
+        <input id="fx-free" placeholder="Ko tu darīji? (piem. nomainīju 2. drāti uz 6)" value="${esc(fx.freeText||"")}" oninput="fx.freeText=this.value">
+        <div class="chips" style="margin-top:6px">
+          <button class="chip ${fx.freeRes=="same"?"on":""}" onclick="fxFree('same')">= Nemainījās</button>
+          <button class="chip" style="color:#4ade80;${fx.freeRes=="better"?"border-color:#4ade80":""}" onclick="fx.freeRes='better';render()">↑ Labāka</button>
+          <button class="chip" style="color:#f87171;${fx.freeRes=="worse"?"border-color:#f87171":""}" onclick="fx.freeRes='worse';render()">↓ Sliktāka</button>
+        </div>
+        ${(fx.freeRes=="better"||fx.freeRes=="worse") ? `<div style="margin-top:8px"><div class="sub" style="font-size:11px;margin-bottom:2px">Jaunais reitings:</div><div class="rate">${Array.from({length:10},(_,n)=>n+1).map(n => `<button onclick="fxFree('${fx.freeRes}',${n})">${n}</button>`).join("")}</div></div>` : ""}
+      </div>` : ""}
+    </div>`;
+  };
+  return `
+  <div style="margin-top:12px">
+    <div class="sub" style="font-size:11px;margin-bottom:2px">🧭 Avota receptes — sāc šeit</div>
+    ${step.acts.map((a, i) => perIdx.has(i) ? "" : btn(a, i)).join("")}
+  </div>
+  ${per.length ? `
+  <div style="margin-top:12px;padding:8px 10px;background:#14532d;border:1px solid #4ade80;border-radius:10px">
+    <b style="font-size:12px;color:#4ade80">📖 Kas tev jau palīdzējis${per.some(o=>o.hot)?" · 🔥 bieži strādā":""}</b>
+    ${per.map(o => btn(o.a, o.i)).join("")}
+  </div>` : ""}
+  <div style="margin-top:12px">
+    <div class="sub" style="font-size:11px;margin-bottom:2px">Nekas no augšējā nederēja?</div>
+    ${free()}
+  </div>`; })()}
       </div>
-      <div class="sub" style="font-size:11px;margin-top:8px">Viens solis vienā reizē. Soļi ir avotu receptes; ⭐ un 📖 rāda tavu pierādījumu. Kad atzīmē iznākumu, ⭐ saraksts pielāgojas.</div>
+      <div class="sub" style="font-size:11px;margin-top:8px">Viens solis vienā reizē. Vispirms avota receptes, tad 📖 kas tev jau palīdzējis (sakārto pēc taviem datiem), beigās ✍️ brīvā forma. Katrs atzīmētais iznākums pielāgo secību.</div>
     </div>` : (r ? `<div class="card"><div class="sub" style="font-size:12px">Atbildi uz jautājumiem augšā, un te parādīsies soļi.</div></div>` : "")}
     ` : `<div class="card"><p class="txt">Izvēlies mēli augšā.</p></div>`}`;
   }

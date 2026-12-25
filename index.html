@@ -106,7 +106,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v96</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v97</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1114,8 +1114,13 @@ async function commitFile(path, content, message) {
     };
     try { await put(); }
     catch (e) {
-      if (String(e.message).includes("409")) { await put(); } // sha raced: refetch once and retry
-      else throw e;
+      if (!String(e.message).includes("409")) throw e;
+      // sha raced with obsidian-git vault backups: refetch sha and retry, with pauses (backup bursts are short)
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await new Promise(r => setTimeout(r, 700 * attempt)); // 0.7s, 1.4s, 2.1s
+        try { await put(); return; } catch (e2) { if (!String(e2.message).includes("409")) throw e2; }
+      }
+      throw e;
     }
   });
   ghQueue[path] = run.catch(() => {});

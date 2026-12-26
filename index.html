@@ -149,7 +149,7 @@
     <button id="t-stats" onclick="go('stats')">📊 Statistika</button>
   </div>
   <div id="app"></div>
-  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v108</span></div>
+  <div class="sub" style="text-align:center;margin-top:24px">Saglabā tavā Obsidian vaultā · Fagots/Mēles/Reeds · <span id="ver">v109</span></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="syncbar" id="syncbar" onclick="this.style.display='none'"></div>
@@ -1317,13 +1317,17 @@ function parseReedMarkdown(text, fallbackId) {
 // ---------------- UI ----------------
 let view = "sakums";
 let selectedMatch = null;
-let libFilter = { q: "", status: "", e: "" }; // search text, status, E-stability filter
+let libFilter = { q: "", status: "", e: "", ready: false }; // search text, status, E-stability filter, ready = koncertgatavās (reitings ≥7 + aktīva/testēšanā/rezerve)
 function libFiltered() {
   const q = libFilter.q.trim().toLowerCase();
   return sortedForLibrary().filter(r => {
     if (libFilter.status && r.status !== libFilter.status) return false;
     if (libFilter.e === "nestabila" && r.e_nestabila !== "jā") return false;
     if (libFilter.e === "stabila" && r.e_nestabila === "jā") return false;
+    if (libFilter.ready) { // tāds pats nosacījums kā nReady mājas ekrānā — skaitlim jāsakrīt ar sarakstu
+      const rt = parseFloat(r.reitings_tagad || r.reitings_sākumā);
+      if (!(!isNaN(rt) && rt >= 7 && ["aktīva", "testēšanā", "rezerve"].includes(r.status))) return false;
+    }
     if (!q) return true;
     const hay = [r.reed_id, r.cane_manufacturer, r.metode, r.diegs, r.shape, r.status, r.tip_profiler_setting, r.profiler, r.veidne, r.programma, r.iestatijumi, r.cane_hardness, r.maker, r.tube_length, r.blade_length, r.wire_1, r.wire_2, r.wire_3, ...(r.log||[]).map(e=>e.text), ...(r.comments||[]).map(c=>c.text)].filter(Boolean).join(" ").toLowerCase();
     return hay.includes(q);
@@ -1589,7 +1593,8 @@ function go(v) {
   view = v; render();
 }
 function fixReedFromHome(id) { fxReset(false); fx.reed = id; go("fix"); } // sākums rinda → tieši Labot šai mēlei
-function homeFilter(st) { libFilter = { q: "", status: st, e: "" }; go("library"); } // gatavības josla → Bibliotēka ar statusa filtru
+function homeFilter(st) { libFilter = { q: "", status: st, e: "", ready: false }; go("library"); } // gatavības josla → Bibliotēka ar statusa filtru
+function homeReady() { libFilter = { q: "", status: "", e: "", ready: true }; go("library"); } // zaļā kaste → Bibliotēka ar koncertgatavo filtru
 
 function startNew() {
   newForm = { reed_id: "…", datums: today(), shape: "9", maker: "Pauls", cane_manufacturer: "", metode: "", diegs: "", cane_hardness: "", tube_length: "", tube_length_start: "", blade_length: "", blade_length_start: "", wire_gauge: "", wire_1: "", wire_2: "", wire_3: "", tip_profiler_setting: "", profiler: "", veidne: "", programma: "", nazes_augstums: "", iestatijumi: "", status: "testēšanā", saistīts_ar: "", reitings_sākumā: "", reitings_tagad: "", e_nestabila: "", e_pakape: "", m: [], log: [] };
@@ -2377,7 +2382,7 @@ function render() {
     app.innerHTML = `
       <div class="hm-hero">
         <div><div class="hm-greet">${greet}</div><div class="hm-date">${esc(prettyDate)}</div></div>
-        <div class="hm-ready ${nReady >= 3 ? "ok" : "low"}"><div class="hm-ready-num">${nReady}</div><div class="hm-ready-lbl">gatavas<br>koncertam ≥7</div>${nStale ? `<div style="font-size:9px;color:#fbbf24;margin-top:3px" title="reitings vecāks par 14 dienām">⏰ ${nStale} ar vecu reitingu</div>` : ""}</div>
+        <div class="hm-ready ${nReady >= 3 ? "ok" : "low"}" style="cursor:pointer" title="Rādīt koncertgatavās mēles" onclick="homeReady()"><div class="hm-ready-num">${nReady}</div><div class="hm-ready-lbl">gatavas<br>koncertam ≥7</div>${nStale ? `<div style="font-size:9px;color:#fbbf24;margin-top:3px" title="reitings vecāks par 14 dienām">⏰ ${nStale} ar vecu reitingu</div>` : ""}</div>
       </div>
       <div class="hm-stats">
         <button class="hm-stat" onclick="homeFilter('aktīva')"><b>${nAkt}</b><span>aktīvas</span></button>
@@ -2651,7 +2656,8 @@ function render() {
             <option value="nestabila" ${libFilter.e==="nestabila"?"selected":""}>E nestabila</option>
             <option value="stabila" ${libFilter.e==="stabila"?"selected":""}>E stabila</option>
           </select>
-          ${(libFilter.q || libFilter.status || libFilter.e) ? `<button class="chip" onclick="libFilter={q:'',status:'',e:''};render()">✕ notīrīt</button>` : ""}
+          ${libFilter.ready ? `<button class="chip on" title="Rāda tikai reitingu ≥7 ar statusu aktīva/testēšanā/rezerve" onclick="libFilter.ready=false;render()">🎻 koncertgatavas ✕</button>` : ""}
+          ${(libFilter.q || libFilter.status || libFilter.e) ? `<button class="chip" onclick="libFilter={q:'',status:'',e:'',ready:false};render()">✕ notīrīt</button>` : ""}
         </div>
         <div class="sub" style="font-size:11px;margin-top:6px">Rāda ${libFiltered().length} no ${reeds.length} mēlēm</div>
       </div>
